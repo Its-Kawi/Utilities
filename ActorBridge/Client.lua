@@ -145,8 +145,8 @@ return {
 		
 		local tbl = type(formerTable) == "table" and formerTable or { }
 
-		bridge.Event.Event:Connect(function(k, v)
-			if k ~= nil then
+		bridge.Event.Event:Connect(function(m, k, v)
+			if m == "SETMODE" and k ~= nil then
 				tbl[k] = v
 			end
 		end)
@@ -157,7 +157,7 @@ return {
 
 			__newindex = function(s, k, v)
 				if s[k] ~= v or type(v) == "table" then
-					bridge:Fire(k, v)
+					bridge:Fire("SETMODE", k, v)
 					tbl[k] = v
 				end
 			end,
