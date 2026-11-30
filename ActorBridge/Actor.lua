@@ -60,7 +60,7 @@ local bridgeBase = {
 		end
 		
 		return st
-	end,
+	end
 }
 
 bridgeBase = { __index = bridgeBase }
@@ -96,10 +96,12 @@ local function newChannel(id)
 
 	handle[id] = bridge
 	
+	event.Event:Connect(function(data, ...)
+		warn("BRS4", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
+	end)
+	
 	local lastModeConn
 	ev.Event:Connect(function(data, ...)
-		warn("BRS3", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
-		
 		if data == "SET_MODE" then
 			bridge.SyncedTable = nil
 			
@@ -116,8 +118,8 @@ local function newChannel(id)
 					__index = tbl,
 
 					__newindex = function(_, k, v)
-						tbl[k] = v
 						bridge:Fire(k, v)
+						tbl[k] = v
 					end,
 
 					__iter = function()
