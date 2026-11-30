@@ -95,7 +95,7 @@ local function newBridge(actor)
 		Connected = false
 	}, bridgeBase)
 
-	received:Connect(function(...)
+	received.Event:Connect(function(...)
 		local d = ...
 
 		if type(d) == "table" then
