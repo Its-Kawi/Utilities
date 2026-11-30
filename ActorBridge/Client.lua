@@ -157,6 +157,6 @@ return {
 			__pairs = function()
 				return next, tbl, nil
 			end
-		})
+		}), bridge
 	end,
 }
