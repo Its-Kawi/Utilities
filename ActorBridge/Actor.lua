@@ -92,7 +92,7 @@ local function newChannel(id)
 	handle[id] = bridge
 
 	channelComm.Event:Connect(function(data, ...)
-		warn("BRS", data, ...)
+		warn("BRS", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
 		
 		if data == "SET_MODE" then
 			local mode, tbl = ...
