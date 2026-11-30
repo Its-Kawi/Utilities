@@ -96,10 +96,6 @@ local function newChannel(id)
 
 	handle[id] = bridge
 	
-	event.Event:Connect(function(data, ...)
-		warn("BRS4", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
-	end)
-	
 	local lastModeConn
 	ev.Event:Connect(function(data, ...)
 		if data == "SET_MODE" then
@@ -117,9 +113,11 @@ local function newChannel(id)
 				bridge.SyncedTable = setmetatable({ }, {
 					__index = tbl,
 
-					__newindex = function(_, k, v)
-						bridge:Fire(k, v)
-						tbl[k] = v
+					__newindex = function(s, k, v)
+						if s[k] ~= v then
+							bridge:Fire(k, v)
+							tbl[k] = v
+						end
 					end,
 
 					__iter = function()
