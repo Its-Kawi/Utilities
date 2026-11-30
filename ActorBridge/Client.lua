@@ -131,8 +131,8 @@ end
 
 return {
 	new = newBridge,
-	newSyncedTable = function(actor, formerTable)
-		local bridge = newBridge(actor):AwaitConnection()
+	newSyncedTable = function(bridge, formerTable)
+		bridge:AwaitConnection()
 		local tbl = type(formerTable) == "table" and formerTable or { }
 
 		bridge.Event.Event:Connect(function(k, v)
