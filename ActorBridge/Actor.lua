@@ -51,6 +51,8 @@ local bridgeBase = {
 		return self
 	end,
 	AwaitSyncedTable = function(self)
+		self:AwaitConnection()
+		
 		local st = self.SyncedTable
 		while not st do
 			self.___.Event:Wait()
@@ -91,8 +93,8 @@ local function newChannel(id)
 
 	handle[id] = bridge
 
-	channelComm.Event:Connect(function(data, ...)
-		warn("BRS", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
+	event.Event:Connect(function(data, ...)
+		warn("BRS2", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
 		
 		if data == "SET_MODE" then
 			local mode, tbl = ...
