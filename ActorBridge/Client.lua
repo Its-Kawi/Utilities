@@ -58,15 +58,14 @@ local bridgeBase = {
 		if not returned[1] then error(returned[2], 0) end
 		return unpack(returned, 2, returned.n)
 	end,
+	AwaitConnection = function(self)
+		while not self.Connected do
+			self._Connected.Event:Wait()
+		end
+
+		return self
+	end,
 }
-
-function bridgeBase:AwaitConnection()
-	while not self.Connected do
-		self._Connected.Event:Wait()
-	end
-
-	return self
-end
 
 bridgeBase = { __index = bridgeBase }
 
