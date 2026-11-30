@@ -8,7 +8,9 @@ end
 
 local inew = Instance.new
 local env = getfenv()
-local get_comm_channel = env.get_comm_channel
+local get_comm_channel = env.get_comm_channel or function()
+	return Instance.new("BindableEvent")
+end
 
 local pack = table.pack
 local unpack = table.unpack or unpack
