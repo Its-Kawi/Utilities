@@ -144,19 +144,19 @@ local function newChannel(id)
 		end
 		
 		if type(data) ~= "table" then
-			event:Fire(data)
+			event:Fire(data, ...)
 			return
 		end
 
 		if data.type == "invoke" then
-			invokeEvent:Fire(data)
+			invokeEvent:Fire(data, ...)
 		elseif data.type == "invoke2" then
-			invokeEvent:Fire(data)
+			invokeEvent:Fire(data, ...)
 		elseif data.type == "connected" then
 			bridge.Connected = true
 			connectedEvent:Fire()
 		else
-			event:Fire(data)
+			event:Fire(data, ...)
 		end
 	end)
 
