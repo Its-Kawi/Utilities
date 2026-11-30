@@ -11,6 +11,7 @@ local utils = {
 	KeyEnums = "Util",
 	SimpleSerializer = "Util",
 	WordList = "Util",
+	ActorBridge = "Util",
 
 	Desync = "Url",
 	UI = "Url",
@@ -28,6 +29,7 @@ local utilGlobalKeys = {
 	Other = "NFOtherLib",
 	Fire = "FIRELIB_omg_UI_lib_name_drop",
 	EditableCursor = "EditableCursorLib",
+	ActorBridge = "ActorBridgeLib",
 
 	Desync = "DesyncLib",
 	UI = "FireLibrary",
@@ -60,9 +62,10 @@ local shortcuts = {
 	SS = "SimpleSerializer"
 }
 
-local preload = { "Event", "Physics", "Desync", "Typer", "Other", "Fire", "KeyEnums", "SimpleSerializer", "WordList" }
+local preload = { "Event", "Typer", "Other", "Fire", "KeyEnums", "SimpleSerializer", "WordList" }
 
-local global = getgenv and getgenv() or _G
+local env = getfenv()
+local global = env.getgenv and env.getgenv() or _G
 local globalKey = "QKUtil"
 
 if global[globalKey] then
@@ -74,10 +77,11 @@ local utilFile = coreFolder .. "Utility" .. ext
 local utilVerCheckFile = coreFolder .. "VCheck.txt"
 local utilsFolder = coreFolder .. "Utilities/"
 local cacheFolder = coreFolder .. "Cache/"
+local httpCacheRoute = "HTTPCache"
 
-local wf, rf, mf, IF, If, df, DF, re, lf = writefile, readfile, makefolder, isfile or is_file, isfolder or is_folder, deletefolder or delfolder or removefolder, deletefile or delfile or removefile, request or http_request, listfiles
-local loadstring, tonumber, game, error, warn, freeze, spawn, pcall, tick, tostring = loadstring or load, tonumber, game, error, warn, table.freeze, task and task.spawn or spawn, pcall, tick, tostring
-local utilityPrefix = "-- This is the main utility loader. Its used for quickly loading without needing to be downloaded\n"
+local wf, rf, mf, IF, If, df, DF, re, lf = env.writefile, env.readfile, env.makefolder, env.isfile or env.is_file, env.isfolder or env.is_folder, env.deletefolder or env.delfolder or env.removefolder, env.deletefile or env.delfile or env.removefile, env.request or env.http_request, env.listfiles
+local loadstring, tonumber, game, error, warn, freeze, spawn, pcall, tick, tostring = loadstring, tonumber, game, error, warn, table.freeze, task and task.spawn or spawn, pcall, tick, tostring
+local utilityPrefix = "-- This is the main utility loader. Its used for quickly loading moduled without them needing to be downloaded\n"
 local pack, remove, unpack, wait = table.pack, table.remove, unpack or table.unpack, task and task.wait or wait
 
 local recurviseDelete; function recurviseDelete(name)
@@ -330,10 +334,38 @@ local moduleResultCache = { }
 local httpGetCache = { }
 local ss
 local http = game:GetService("HttpService")
-local httpCacheRoute = "HTTPCache"
 local cacheExpiry = 60 * 60 * 4
 local floor = math.floor
 local buzyCacheKeys = { }
+
+local function fetchHttpCache(restore)
+	if IF(coreFolder .. httpCacheRoute) then
+		local newEntries = httpGetCache
+		httpGetCache = ss.deserialize(rf(coreFolder .. httpCacheRoute))
+		
+		if restore then
+			for i, v in newEntries do
+				httpGetCache[i] = v
+			end
+		end
+
+		for i, v in httpGetCache do
+			if tick() - v[1] > cacheExpiry then
+				httpGetCache[i] = nil
+			end
+		end
+
+		wf(coreFolder .. httpCacheRoute, ss.serialize(httpGetCache))
+		return httpGetCache
+	end
+end
+
+local function updateHttpCache(restore)
+	local s, cache = pcall(fetchHttpCache, restore)
+	if (s or not cache) and wf and ss then
+		wf(coreFolder .. httpCacheRoute, ss.serialize({ }))
+	end
+end
 
 local util = setmetatable({
 	Download = function(self, name) if not self.Modules then error("Call via ':' next time!", 0) end return bruteforceLoadModule(name) end,
@@ -393,6 +425,8 @@ local util = setmetatable({
 	end,
 	HttpGet = function(self, url, headers, retry)
 		local cacheKey = url .. http:JSONEncode(headers or { })
+		updateHttpCache()
+		
 		local cached = httpGetCache[cacheKey]
 		if cached and tick() - cached[1] < cacheExpiry then
 			if not buzyCacheKeys[cacheKey] then
@@ -436,32 +470,8 @@ local util = setmetatable({
 }))
 
 spawn(function()
-	if not pcall(function()
-		ss = util:SimpleSerializer()
-		
-		if IF(coreFolder .. httpCacheRoute) then
-			local newEntries = httpGetCache
-			httpGetCache = ss.deserialize(rf(coreFolder .. httpCacheRoute))
-				
-			for i, v in newEntries do
-				httpGetCache[i] = v
-			end
-			
-			for i, v in httpGetCache do
-				if tick() - v[1] > cacheExpiry then
-					httpGetCache[i] = nil
-				end
-			end
-			
-			wf(coreFolder .. httpCacheRoute, ss.serialize(httpGetCache))
-		else
-			error()
-		end
-	end) then
-		if wf and ss then
-			wf(coreFolder .. httpCacheRoute, ss.serialize({ }))
-		end
-	end
+	ss = util:SimpleSerializer()
+	updateHttpCache(true)
 end)
 
 global[globalKey] = util
