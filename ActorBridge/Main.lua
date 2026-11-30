@@ -1,3 +1,10 @@
+local global = getfenv().getgenv and getfenv().getgenv() or _G
+local key = "ActorBridgeLib"
+
+if global[key] then
+	return global[key]
+end
+
 local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 
@@ -16,8 +23,11 @@ local is_parallel = getfenv().is_parallel or function()
 	return false
 end
 
-return setmetatable({ }, {
+local lib = setmetatable({ }, {
 	__index = function(self, index)
 		return (is_parallel() and context2 or context1)[index]
 	end
 })
+
+global[key] = lib
+return lib
