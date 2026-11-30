@@ -127,6 +127,10 @@ local function newChannel(id)
 
 					__pairs = function()
 						return next, tbl, nil
+					end,
+					
+					__len = function()
+						return #tbl
 					end
 				})
 				
