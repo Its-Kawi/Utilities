@@ -16,6 +16,7 @@ local pack = table.pack
 local unpack = table.unpack or unpack
 local pcall = pcall
 local wait = wait
+local type = type
 
 local http = game:GetService("HttpService")
 
@@ -114,7 +115,7 @@ local function newChannel(id)
 					__index = tbl,
 
 					__newindex = function(s, k, v)
-						if s[k] ~= v then
+						if s[k] ~= v or type(v) == "table" then
 							bridge:Fire(k, v)
 							tbl[k] = v
 						end
