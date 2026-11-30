@@ -32,6 +32,6 @@ local lib = setmetatable({ }, {
 global[key] = lib
 
 local wait = task.wait
-while not context1 and not context2 do wait() end
+while not context1 or not context2 do wait() end
 
 return lib
