@@ -12,10 +12,12 @@ local typeof = typeof
 local error = error
 local pcall = pcall
 
-local run_on_actor = getfenv().run_on_actor
-local create_comm_channel = getfenv().create_comm_channel
-
 local http = game:GetService("HttpService")
+
+local run_on_actor = getfenv().run_on_actor or function() end
+local create_comm_channel = getfenv().create_comm_channel or function()
+	return Instance.new("BindableEvent"), http:GenerateGUID(false)
+end
 
 local function typeEncode(v)
 	local t = type(v)
