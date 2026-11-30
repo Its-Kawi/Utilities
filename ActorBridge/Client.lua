@@ -31,7 +31,7 @@ local function typeEncode(v)
 end
 
 local function fire(actor, channelCommId, private, ...)
-	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nbridgeChannel." .. (private and "_" or "Event") .. ":Fire(...)", ...)
+	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(...)", ...)
 end
 
 local bridgeBase = {
@@ -131,7 +131,18 @@ end
 return {
 	new = newBridge,
 	newSyncedTable = function(bridge, formerTable)
+		local st = bridge.SyncedTable
+		if st then
+			return st
+		end
+		
 		bridge:AwaitConnection()
+		
+		st = bridge.SyncedTable
+		if st then
+			return st
+		end
+		
 		local tbl = type(formerTable) == "table" and formerTable or { }
 
 		bridge.Event.Event:Connect(function(k, v)
@@ -141,7 +152,7 @@ return {
 		end)
 
 		bridge:Fire("SET_MODE", "SYNC_TABLE", tbl)
-		return setmetatable({ }, {
+		st = setmetatable({ }, {
 			__index = tbl,
 
 			__newindex = function(_, k, v)
@@ -156,6 +167,9 @@ return {
 			__pairs = function()
 				return next, tbl, nil
 			end
-		}), bridge
-	end,
+		})
+		
+		bridge.SyncedTable = st
+		return st, bridge
+	end
 }
