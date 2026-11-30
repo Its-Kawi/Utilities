@@ -102,7 +102,7 @@ local function newChannel(id)
 
 					__newindex = function(_, k, v)
 						tbl[k] = v
-						channelComm:Fire(k, v)
+						bridge:Fire(k, v)
 					end,
 
 					__iter = function()
