@@ -64,7 +64,7 @@ local bridgeBase = {
 		end
 
 		return self
-	end,
+	end
 }
 
 bridgeBase = { __index = bridgeBase }
@@ -156,8 +156,8 @@ return {
 			__index = tbl,
 
 			__newindex = function(_, k, v)
-				tbl[k] = v
 				bridge:Fire(k, v)
+				tbl[k] = v
 			end,
 
 			__iter = function()
