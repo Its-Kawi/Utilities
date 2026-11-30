@@ -92,6 +92,8 @@ local function newChannel(id)
 	handle[id] = bridge
 
 	channelComm.Event:Connect(function(data, ...)
+		warn("BRS", data, ...)
+		
 		if data == "SET_MODE" then
 			local mode, tbl = ...
 			if mode == "SYNC_TABLE" then
