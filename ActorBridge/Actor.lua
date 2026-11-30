@@ -71,6 +71,7 @@ local function newChannel(id)
 
 	local channelComm = get_comm_channel(id)
 
+	local ev = inew("BindableEvent")
 	local event = inew("BindableEvent")
 	local invokeEvent = inew("BindableEvent")
 	local connectedEvent = inew("BindableEvent")
@@ -78,11 +79,13 @@ local function newChannel(id)
 
 	bridge = setmetatable({
 		ID = id,
-
+		
 		Event = event,
+		
 		_ = invokeEvent,
 		__ = channelComm,
 		___ = syncedTableSet,
+		____ = ev,
 
 		_Connected = connectedEvent,
 
@@ -92,11 +95,19 @@ local function newChannel(id)
 	}, bridgeBase)
 
 	handle[id] = bridge
-
-	event.Event:Connect(function(data, ...)
-		warn("BRS2", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
+	
+	local lastModeConn
+	ev.Event:Connect(function(data, ...)
+		warn("BRS3", typeof(data) == "table" and http:JSONEncode(data) or data, ...)
 		
 		if data == "SET_MODE" then
+			bridge.SyncedTable = nil
+			
+			if lastModeConn then
+				lastModeConn:Disconnect()
+				lastModeConn = nil
+			end
+			
 			local mode, tbl = ...
 			if mode == "SYNC_TABLE" then
 				tbl = type(tbl) == "table" and tbl or { }
@@ -117,6 +128,12 @@ local function newChannel(id)
 						return next, tbl, nil
 					end
 				})
+				
+				lastModeConn = event.Event:Connect(function(k, v)
+					if k ~= nil then
+						tbl[k] = v
+					end
+				end)
 				
 				syncedTableSet:Fire()
 			end
