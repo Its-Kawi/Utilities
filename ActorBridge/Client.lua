@@ -155,9 +155,11 @@ return {
 		st = setmetatable({ }, {
 			__index = tbl,
 
-			__newindex = function(_, k, v)
-				bridge:Fire(k, v)
-				tbl[k] = v
+			__newindex = function(s, k, v)
+				if s[k] ~= v or type(v) == "table" then
+					bridge:Fire(k, v)
+					tbl[k] = v
+				end
 			end,
 
 			__iter = function()
@@ -166,6 +168,10 @@ return {
 
 			__pairs = function()
 				return next, tbl, nil
+			end,
+			
+			__len = function()
+				return #tbl
 			end
 		})
 		
