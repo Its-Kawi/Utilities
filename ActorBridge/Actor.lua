@@ -116,7 +116,7 @@ local function newChannel(id)
 
 					__newindex = function(s, k, v)
 						if s[k] ~= v or type(v) == "table" then
-							bridge:Fire(k, v)
+							bridge:Fire("SETMODE", k, v)
 							tbl[k] = v
 						end
 					end,
@@ -134,8 +134,8 @@ local function newChannel(id)
 					end
 				})
 				
-				lastModeConn = event.Event:Connect(function(k, v)
-					if k ~= nil then
+				lastModeConn = event.Event:Connect(function(m, k, v)
+					if m == "SETMODE" and k ~= nil then
 						tbl[k] = v
 					end
 				end)
