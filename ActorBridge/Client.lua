@@ -70,8 +70,14 @@ local bridgeBase = {
 bridgeBase = { __index = bridgeBase }
 
 local function newBridge(actor)
-	if typeof(actor) ~= "Instance" or not actor:IsA("Actor") then
-		error("Invalid actor", 0)
+	local s, e = pcall(function() -- fuck shitty executors
+		if actor.ClassName ~= "Actor" then
+			error("Attempt to use ActorBridge with a non-Actor object", 0)
+		end
+	end)
+	
+	if not s then
+		error(e, 0)
 	end
 
 	local channelCommId, received = create_comm_channel()
