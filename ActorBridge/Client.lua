@@ -13,6 +13,8 @@ local error = error
 local pcall = pcall
 
 local http = game:GetService("HttpService")
+local pack = table.pack
+local unpack = unpack
 
 local run_on_actor = getfenv().run_on_actor or function() end
 local create_comm_channel = getfenv().create_comm_channel or function()
@@ -31,7 +33,7 @@ local function typeEncode(v)
 end
 
 local function fire(actor, channelCommId, private, ...)
-	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(...)", ...)
+	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = (...) .. ''\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
 end
 
 local bridgeBase = {
@@ -70,14 +72,14 @@ local bridgeBase = {
 bridgeBase = { __index = bridgeBase }
 
 local function newBridge(actor)
-	local s, e = pcall(function() -- fuck shitty executors
+	local s, e = pcall(function()
 		if actor.ClassName ~= "Actor" then
-			error("Attempt to use ActorBridge with a non-Actor object", 0)
+			error()
 		end
 	end)
 	
 	if not s then
-		error(e, 0)
+		return error("Attempt to use ActorBridge with a non-Actor object", 0)
 	end
 
 	local channelCommId, received = create_comm_channel()
