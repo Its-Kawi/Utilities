@@ -22,7 +22,7 @@ local http = game:GetService("HttpService")
 
 local bridgeBase = {
 	Fire = function(self, ...)
-		self.__:Fire(...)
+		self.__:Fire(http:JSONEncode(pack(...)))
 	end,
 	Invoke = function(self, ...)
 		self:AwaitConnection()
@@ -38,7 +38,7 @@ local bridgeBase = {
 			end
 		end)
 
-		self.__:Fire(payload)
+		self:Fire(payload)
 		while not returned do wait() end
 
 		if not returned[1] then error(returned[2], 0) end
