@@ -97,6 +97,7 @@ end
 
 local cacheDeleted = false
 local function deleteCache()
+    pcall(recursiveDelete, coreFolder .. httpCacheRoute)
 	if cacheDeleted then return end
 	
 	cacheDeleted = true
@@ -439,6 +440,8 @@ local util = setmetatable({
 		httpGetCache[cacheKey] = nil
 		return self:HttpGetAsync(url, headers, retry, cacheKey)
 	end,
+    DeleteCache = deleteCache,
+    ClearCache = deleteCache
 }, freeze({
 	__index = function(self, name)
 		local safeName = name:gsub("[\n\r\f\t\0 ]", ""):lower()
