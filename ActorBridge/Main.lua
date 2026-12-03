@@ -5,6 +5,36 @@ if global[key] then
 	return global[key]
 end
 
+local wait = task.wait
+
+local lib
+local function awaitSelf(n)
+    local self = lib[n]
+    local d = false
+
+    return function(...)
+        if d then
+            return self(...)
+        else
+            while wait() do
+                local new = lib[n]
+                if new ~= self then
+                    d = true
+                    self = new
+                    return self(...)
+                end
+            end
+        end
+    end
+end
+
+lib = {
+    new = awaitSelf("new"),
+    newSyncedTable = awaitSelf("newSyncedTable")
+}
+
+global[key] = lib
+
 local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 
@@ -19,29 +49,18 @@ spawn(function()
 	context2 = loadstring((util:HttpGet(repo .. "Actor.lua", nil, true)))()
 end)
 
-local is_parallel = getfenv().is_parallel or function()
-	return false
-end
+while not context1 or not context2 do wait() end
 
 local typeof = typeof
-local lib = setmetatable({
-    new = function(a)
-        local t = typeof(a)
-        if t == "string" or t == "number" then
-            return context2.new(a)
-        else
-            return context1.new(a)
-        end
+lib.new = function(a)
+    local t = typeof(a)
+    if t == "string" or t == "number" then
+        return context2.new(a)
+    else
+        return context1.new(a)
     end
-}, {
-	__index = function(self, index)
-		return (is_parallel() and context2 or context1)[index]
-	end
-})
+end
 
-global[key] = lib
-
-local wait = task.wait
-while not context1 or not context2 do wait() end
+lib.newSyncedTable = context1.newSyncedTable
 
 return lib
