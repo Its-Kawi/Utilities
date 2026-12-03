@@ -33,6 +33,8 @@ local function awaitSelf(n)
             end
         end
     end
+
+    return fc
 end
 
 lib = {
