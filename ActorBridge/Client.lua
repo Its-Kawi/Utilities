@@ -33,7 +33,7 @@ local function typeEncode(v)
 end
 
 local function fire(actor, channelCommId, private, ...)
-	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = game:GetService('HttpService'):JSONDecode((...) .. '')\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
+	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = game:GetService('HttpService'):JSONDecode(...)\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
 end
 
 local bridgeBase = {
@@ -77,7 +77,7 @@ local function newBridge(actor)
 			error()
 		end
 	end)
-	
+
 	if not s then
 		return error("Attempt to use ActorBridge with a non-Actor object", 0)
 	end
@@ -102,11 +102,11 @@ local function newBridge(actor)
 		Connected = false
 	}, bridgeBase)
 
-	received.Event:Connect(function(...)
-		local d = ...
+	received.Event:Connect(function(data)
+		local dat = http:JSONDecode(data)
 
-		if type(d) == "table" then
-
+		if type(dat[1]) == "table" then
+			local d = dat[1]
 			if d.type == "invoke" then
 				if type(d.args) == "table" then
 					onInvokeEvent:Fire(d)
@@ -119,10 +119,10 @@ local function newBridge(actor)
 
 				run_on_actor(actor, "local c = _G._ActorBridge[...]\nif not c then return end\nc.Connected = true\nc._Connected:Fire()", channelCommId)
 			else
-				onFireEvent:Fire(...)
+				onFireEvent:Fire(unpack(dat, 1, dat.n))
 			end
 		else
-			onFireEvent:Fire(...)
+			onFireEvent:Fire(unpack(dat, 1, dat.n))
 		end
 	end)
 
@@ -143,14 +143,14 @@ return {
 		if st then
 			return st
 		end
-		
+
 		bridge:AwaitConnection()
-		
+
 		st = bridge.SyncedTable
 		if st then
 			return st
 		end
-		
+
 		local tbl = type(formerTable) == "table" and formerTable or { }
 
 		bridge.Event.Event:Connect(function(m, k, v)
@@ -177,12 +177,12 @@ return {
 			__pairs = function()
 				return next, tbl, nil
 			end,
-			
+
 			__len = function()
 				return #tbl
 			end
 		})
-		
+
 		bridge.SyncedTable = st
 		return st, bridge
 	end
