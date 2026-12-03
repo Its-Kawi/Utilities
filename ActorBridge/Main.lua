@@ -9,10 +9,17 @@ local wait = task.wait
 
 local lib
 local function awaitSelf(n)
-    local self = lib[n]
+    local self
     local d = false
 
-    return function(...)
+    local fc; fc = function(...)
+        if not self then
+            self = lib[n]
+            if self ~= fc then
+                d = true
+            end
+        end
+
         if d then
             return self(...)
         else
