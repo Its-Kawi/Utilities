@@ -23,7 +23,17 @@ local is_parallel = getfenv().is_parallel or function()
 	return false
 end
 
-local lib = setmetatable({ }, {
+local typeof = typeof
+local lib = setmetatable({
+    new = function(a)
+        local t = typeof(a)
+        if t == "string" or t == "number" then
+            return context2.new(a)
+        else
+            return context1.new(a)
+        end
+    end
+}, {
 	__index = function(self, index)
 		return (is_parallel() and context2 or context1)[index]
 	end
