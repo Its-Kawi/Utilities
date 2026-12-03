@@ -33,7 +33,7 @@ local function typeEncode(v)
 end
 
 local function fire(actor, channelCommId, private, ...)
-	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = game:GetService("HttpService"):JSONDecode((...) .. '')\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
+	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = game:GetService('HttpService'):JSONDecode((...) .. '')\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
 end
 
 local bridgeBase = {
