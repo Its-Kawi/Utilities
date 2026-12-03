@@ -72,4 +72,10 @@ end
 
 lib.newSyncedTable = context1.newSyncedTable
 
+print("run_on_actor:", not not run_on_actor)
+print("get_comm_channel:", not not get_comm_channel)
+print("create_comm_channel:", not not create_comm_channel)
+print("is_parallel:", not not is_parallel)
+warn()
+
 return lib
