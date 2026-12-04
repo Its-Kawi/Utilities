@@ -47,9 +47,10 @@ local lastSent = tick()
 local insert = table.insert
 local remove = table.remove
 
+local http = game:GetService("HttpService")
 local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	print("1 CLIENT SENT", serialized)
+	print("1 CLIENT SENT", serialized, http:JSONEncode(pack(...)))
 	
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
@@ -115,7 +116,6 @@ spawn(function()
 	end
 end)
 
-local http = game:GetService("HttpService")
 local bridgeBase = {
 	Fire = function(self, ...)
 		spawn(fire, self.Actor, self.ID, false, ...)
@@ -197,10 +197,10 @@ return {
 		}, bridgeBase)
 
 		received.Event:Connect(function(data)
-			print("2 CLIENT INTERNAL GOT", data)
-			
 			local dat = ss.deserialize(data)
 			local message = dat[1]
+			
+			print("2 CLIENT INTERNAL GOT", data, http:JSONEncode(dat))
 
 			if isMessage(message, "invoke") then
 				onInvokeEvent:Fire(message)
