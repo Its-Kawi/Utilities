@@ -109,8 +109,7 @@ local bridgeBase = {
 		local id = http:GenerateGUID(false)
 		local returned
 
-		local conn
-		conn = self._.Event:Connect(function(data)
+		local conn; conn = self._.Event:Connect(function(data)
 			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
@@ -132,7 +131,7 @@ local bridgeBase = {
 			error(returned[2], 0)
 		end
 
-		return unpack(returned, 2, returned.n)
+		return unpack(returned, 2)
 	end,
 
 	AwaitConnection = function(self)
@@ -286,7 +285,7 @@ return {
 				__ActorBridge = true,
 				type = "invoke2",
 				id = data.id,
-				args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+				args = pack(pcall(bridge.OnInvoke, unpack(args)))
 			})
 		end)
 
