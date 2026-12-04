@@ -40,7 +40,10 @@ local insert = table.insert
 local remove = table.remove
 
 local function send(self, ...)
-	insert(sendStack, { self, ss.serialize(pack(...)) })
+	local serialized = ss.serialize(pack(...))
+	warn("ACTOR SENT", serialized)
+	
+	insert(sendStack, { self, serialized })
 	sendStackAppended:Fire()
 end
 
