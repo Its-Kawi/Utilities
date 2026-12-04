@@ -1,3 +1,5 @@
+print("no")
+
 local POST_Speed = 1 / 24
 
 local type = type
@@ -256,7 +258,7 @@ return {
 			tableKeysCache[i] = t
 		end
 
-		bridge:Fire("SET_MODE", "SYNC_TABLE", tbl, t)
+		bridge:Fire("SET_MODE", "SYNC_TABLE", ss.serialize(tbl), t)
 
 		st = setmetatable({ }, {
 			__index = tbl,
