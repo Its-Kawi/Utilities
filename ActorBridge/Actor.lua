@@ -170,7 +170,7 @@ local function newChannel(id)
 
 		if data.type == "invoke" then
 			local args = data.args or { }
-			bridge.__:Fire({
+			bridge:Fire({
 				type = "invoke2",
 				id = data.id,
 				args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n or #args)))
