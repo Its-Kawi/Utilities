@@ -49,7 +49,7 @@ local remove = table.remove
 
 local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	print("CLIENT SENT", serialized)
+	-- print("CLIENT SENT", serialized)
 	
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
@@ -87,7 +87,8 @@ local function trySend(row)
 	if tick() - lastSent < POST_Speed then
 		return false
 	end
-
+	
+	lastSent = current
 	run_on_actor(unpack(row))
 	return true
 end
@@ -96,6 +97,7 @@ sendStackAppended.Event:Connect(function()
 	local first = sendStack[1]
 	if not first then return end
 
+	remove(sendStack, 1)
 	trySend(first)
 end)
 
@@ -194,7 +196,7 @@ return {
 		}, bridgeBase)
 
 		received.Event:Connect(function(data)
-			print("CLIENT INTERNAL GOT", data)
+			-- print("CLIENT INTERNAL GOT", data)
 			
 			local dat = ss.deserialize(data)
 			local message = dat[1]
