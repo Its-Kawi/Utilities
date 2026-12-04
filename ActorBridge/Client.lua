@@ -184,6 +184,6 @@ return {
 		})
 
 		bridge.SyncedTable = st
-		return st, bridge
+		return st
 	end
 }
