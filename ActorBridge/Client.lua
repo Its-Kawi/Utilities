@@ -15,8 +15,10 @@ local http = game:GetService("HttpService")
 
 local run_on_actor = getfenv().run_on_actor or function() end
 
+local comm_ids = 0
 local create_comm_channel = getfenv().create_comm_channel or function()
-	return http:GenerateGUID(false), Instance.new("BindableEvent")
+	comm_ids += 1
+	return comm_ids, Instance.new("BindableEvent")
 end
 
 local function packArgs(...)
