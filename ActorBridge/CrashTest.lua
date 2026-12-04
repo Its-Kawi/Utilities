@@ -217,7 +217,6 @@ local tests = {
 
 			for i = 1, 100 do
 				bridge:Fire(i, i * 2)
-				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -240,7 +239,6 @@ local tests = {
 
 			for i = 1, 100 do
 				bridge:Fire(i, i * 2)
-				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -369,7 +367,7 @@ local tests = {
 			bridge.OnInvoke = function()
 				error("Expected Invoke Error")
 			end
-			
+
 			bridge:AwaitConnection()
 
 			local success, result = pcall(function()
@@ -382,11 +380,11 @@ local tests = {
 			return true
 		end,
 		[[
-			bridge:AwaitConnection()
-
 			local success, result = pcall(function()
 				bridge:Invoke()
 			end)
+			
+			bridge:AwaitConnection()
 
 			assert(not success, "Invoke should have propagated an error")
 			assert(string.find(tostring(result), "Expected Invoke Error"), tostring(result))
@@ -400,7 +398,7 @@ local tests = {
 			bridge:AwaitConnection()
 
 			bridge.OnInvoke = function(id)
-				task.wait(math.random() * 0.5)
+				task.wait(math.random() * 0.25)
 				return id, id * 2
 			end
 
@@ -419,8 +417,6 @@ local tests = {
 
 					completed = completed + 1
 				end)
-				
-				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -437,7 +433,7 @@ local tests = {
 			bridge:AwaitConnection()
 
 			bridge.OnInvoke = function(id)
-				task.wait(math.random() * 0.5)
+				task.wait(math.random() * 0.25)
 				return id, id * 2
 			end
 
@@ -456,8 +452,6 @@ local tests = {
 
 					completed = completed + 1
 				end)
-				
-				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -484,13 +478,24 @@ local tests = {
 				assert(args[5] == "E")
 				return "OK"
 			end
-			
+
 			bridge:AwaitConnection()
 
 			assert(bridge:Invoke("A", nil, "C", nil, "E") == "OK")
 			return true
 		end,
 		[[
+			bridge.OnInvoke = function(...)
+				local args = table.pack(...)
+				assert(args.n == 5)
+				assert(args[1] == "A")
+				assert(args[2] == nil)
+				assert(args[3] == "C")
+				assert(args[4] == nil)
+				assert(args[5] == "E")
+				return "OK"
+			end
+			
 			bridge:AwaitConnection()
 
 			local args = table.pack(bridge:Invoke("A", nil, "C", nil, "E"))
@@ -542,7 +547,7 @@ for _, test in tests do
 		passed += 1
 	end
 
-	task.wait(0.5)
+	task.wait(1)
 end
 
 finish("Completed: " .. passed .. "/" .. #tests .. " tests passed")
