@@ -15,7 +15,8 @@ local get_comm_channel = env.get_comm_channel or function()
 	return Instance.new("BindableEvent")
 end
 
-local unpack = unpack
+local unpack = unpack or table.unpack
+local pack = table.pack
 local pcall = pcall
 local wait = task.wait
 local type = type
@@ -28,47 +29,8 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 
 local ss = util:SimpleSerializer()
 
-local function packArgs(...)
-	local n = select("#", ...)
-	local values = { }
-
-	for i = 1, n do
-		local value = select(i, ...)
-
-		if value == nil then
-			values[i] = { __ab_nil = true }
-		else
-			values[i] = { value = value }
-		end
-	end
-
-	return {
-		n = n,
-		values = values
-	}
-end
-
-local function unpackArgs(p)
-	local n = type(p) == "table" and tonumber(p.n) or 0
-	local values = type(p) == "table" and p.values or nil
-	local result = { }
-
-	for i = 1, n do
-		local item = values and values[i]
-
-		if item and item.__ab_nil ~= true then
-			result[i] = item.value
-		end
-	end
-
-	result.n = n
-	return result
-end
-
 local function isMessage(data, messageType)
-	return type(data) == "table"
-		and data.__ActorBridge == true
-		and (messageType == nil or data.type == messageType)
+	return type(data) == "table" and data.__ActorBridge == true and (messageType == nil or data.type == messageType)
 end
 
 local sendStackAppended = inew("BindableEvent")
@@ -78,7 +40,7 @@ local insert = table.insert
 local remove = table.remove
 
 local function send(self, ...)
-	insert(sendStack, { self, ss.serialize(packArgs(...)) })
+	insert(sendStack, { self, ss.serialize(pack(...)) })
 	sendStackAppended:Fire()
 end
 
@@ -136,20 +98,18 @@ local bridgeBase = {
 			__ActorBridge = true,
 			type = "invoke",
 			id = id,
-			args = packArgs(...)
+			args = pack(...)
 		})
 
 		while returned == nil do
 			wait()
 		end
 
-		local results = unpackArgs(returned)
-
-		if not results[1] then
-			error(results[2], 0)
+		if not returned[1] then
+			error(returned[2], 0)
 		end
 
-		return unpack(results, 2, results.n)
+		return unpack(returned, 2, returned.n)
 	end,
 
 	AwaitConnection = function(self)
@@ -272,12 +232,12 @@ local function newChannel(id)
 			return
 		end
 
-		local args = unpackArgs(data.args)
+		local args = data.args
 		spawn(send, bridge, {
 			__ActorBridge = true,
 			type = "invoke2",
 			id = data.id,
-			args = packArgs(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+			args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
 		})
 	end)
 
