@@ -380,6 +380,10 @@ local tests = {
 			return true
 		end,
 		[[
+			bridge.OnInvoke = function()
+				error("Expected Invoke Error")
+			end
+			
 			local success, result = pcall(function()
 				bridge:Invoke()
 			end)
