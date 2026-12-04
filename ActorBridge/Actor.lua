@@ -137,122 +137,120 @@ local bridgeBase = {
 
 bridgeBase = { __index = bridgeBase }
 
-local function newChannel(id)
-	local existing = handle[id]
+return {
+	new = function(id)
+		local existing = handle[id]
 
-	if existing then
-		return existing
-	end
+		if existing then
+			return existing
+		end
 
-	local channelComm = get_comm_channel(id)
+		local channelComm = get_comm_channel(id)
 
-	local ev = inew("BindableEvent")
-	local event = inew("BindableEvent")
-	local invokeEvent = inew("BindableEvent")
+		local ev = inew("BindableEvent")
+		local event = inew("BindableEvent")
+		local invokeEvent = inew("BindableEvent")
 
-	local bridge = setmetatable({
-		ID = id,
+		local bridge = setmetatable({
+			ID = id,
 
-		Event = event,
+			Event = event,
 
-		_ = invokeEvent,
-		__ = channelComm,
-		___ = ev,
+			_ = invokeEvent,
+			__ = channelComm,
+			___ = ev,
 
-		OnInvoke = function() end,
+			OnInvoke = function() end,
 
-		Connected = false
-	}, bridgeBase)
+			Connected = false
+		}, bridgeBase)
 
-	handle[id] = bridge
+		handle[id] = bridge
 
-	local lastModeConn
-	ev.Event:Connect(function(data, ...)
-		if data == "SET_MODE" then
-			bridge.SyncedTable = nil
+		local lastModeConn
+		ev.Event:Connect(function(data, ...)
+			if data == "SET_MODE" then
+				bridge.SyncedTable = nil
 
-			if lastModeConn then
-				lastModeConn:Disconnect()
-				lastModeConn = nil
-			end
-
-			local mode, tbl, t = ...
-
-			if mode == "SYNC_TABLE" then
-				tbl = type(tbl) == "table" and tbl or { }
-				
-				local tableKeysCache = { }
-				for i, v in tbl do
-					tableKeysCache[i] = t
+				if lastModeConn then
+					lastModeConn:Disconnect()
+					lastModeConn = nil
 				end
 
-				bridge.SyncedTable = setmetatable({ }, {
-					__index = tbl,
+				local mode, tbl, t = ...
 
-					__newindex = function(s, k, v)
-						if s[k] ~= v or type(v) == "table" then
-							t = tick()
-							bridge:Fire("SETMODE", k, v, t)
-							tbl[k] = v
-							tableKeysCache[k] = t
+				if mode == "SYNC_TABLE" then
+					tbl = type(tbl) == "table" and tbl or { }
+
+					local tableKeysCache = { }
+					for i, v in tbl do
+						tableKeysCache[i] = t
+					end
+
+					bridge.SyncedTable = setmetatable({ }, {
+						__index = tbl,
+
+						__newindex = function(s, k, v)
+							if s[k] ~= v or type(v) == "table" then
+								t = tick()
+								bridge:Fire("SETMODE", k, v, t)
+								tbl[k] = v
+								tableKeysCache[k] = t
+							end
+						end,
+
+						__iter = function()
+							return next, tbl, nil
+						end,
+
+						__pairs = function()
+							return next, tbl, nil
+						end,
+
+						__len = function()
+							return #tbl
 						end
-					end,
+					})
 
-					__iter = function()
-						return next, tbl, nil
-					end,
+					lastModeConn = event.Event:Connect(function(m, k, v, t)
+						if m == "SETMODE" and k ~= nil and (tableKeysCache[k] or 0) < t then
+							tbl[k] = v
+							tableKeysCache[k] = v ~= nil and t or nil
+						end
+					end)
+				end
 
-					__pairs = function()
-						return next, tbl, nil
-					end,
-
-					__len = function()
-						return #tbl
-					end
-				})
-
-				lastModeConn = event.Event:Connect(function(m, k, v, t)
-					if m == "SETMODE" and k ~= nil and (tableKeysCache[k] or 0) < t then
-						tbl[k] = v
-						tableKeysCache[k] = v ~= nil and t or nil
-					end
-				end)
+				return
 			end
 
-			return
-		end
+			if isMessage(data, "invoke") or isMessage(data, "invoke2") then
+				invokeEvent:Fire(data, ...)
+			elseif isMessage(data, "connected") then
+				bridge.Connected = true
+			else
+				event:Fire(data, ...)
+			end
+		end)
 
-		if isMessage(data, "invoke") or isMessage(data, "invoke2") then
-			invokeEvent:Fire(data, ...)
-		elseif isMessage(data, "connected") then
-			bridge.Connected = true
-		else
-			event:Fire(data, ...)
-		end
-	end)
+		invokeEvent.Event:Connect(function(data)
+			if not isMessage(data, "invoke") then
+				return
+			end
 
-	invokeEvent.Event:Connect(function(data)
-		if not isMessage(data, "invoke") then
-			return
-		end
+			local args = data.args
+			spawn(send, bridge, {
+				__ActorBridge = true,
+				type = "invoke2",
+				id = data.id,
+				args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+			})
+		end)
 
-		local args = data.args
 		spawn(send, bridge, {
 			__ActorBridge = true,
-			type = "invoke2",
-			id = data.id,
-			args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+			type = "connected"
 		})
-	end)
 
-	spawn(send, bridge, {
-		__ActorBridge = true,
-		type = "connected"
-	})
-
-	return bridge
-end
-
-return {
-	new = newChannel
+		return bridge
+	end
 }
