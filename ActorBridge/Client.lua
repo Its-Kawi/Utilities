@@ -1,25 +1,17 @@
 local POST_Speed = 1 / 24
 
-local g = _G
-local handle = g._ActorBridge
+local type = type
+local tostring = tostring
+local format = string.format
 
-if not handle then
-	handle = { }
-	g._ActorBridge = handle
-end
+local pack = table.pack
+local unpack = table.unpack or unpack
 
 local inew = Instance.new
-local env = getfenv()
-
-local get_comm_channel = env.get_comm_channel or function()
-	return Instance.new("BindableEvent")
-end
-
-local unpack = unpack or table.unpack
-local pack = table.pack
+local typeof = typeof
+local error = error
 local pcall = pcall
-local wait = task.wait
-local type = type
+local wait = task.wait or wait
 local spawn = task.spawn
 local select = select
 local tick = tick
@@ -30,8 +22,24 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 
 local ss = util:SimpleSerializer()
 
+local run_on_actor = getfenv().run_on_actor or function() end
+
+local comm_ids = 0
+local create_comm_channel = getfenv().create_comm_channel or function()
+	comm_ids += 1
+	return comm_ids, Instance.new("BindableEvent")
+end
+
 local function isMessage(data, messageType)
 	return type(data) == "table" and data.__ActorBridge == true and (messageType == nil or data.type == messageType)
+end
+
+local function typeEncode(value)
+	if type(value) == "number" then
+		return tostring(value)
+	end
+
+	return format("%q", tostring(value))
 end
 
 local sendStackAppended = inew("BindableEvent")
@@ -41,9 +49,24 @@ local insert = table.insert
 local remove = table.remove
 
 local http = game:GetService("HttpService")
-local function send(self, ...)
+local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	insert(sendStack, { self, serialized })
+	
+	insert(sendStack, { actor, (format([[
+		local actorBridge = _G._ActorBridge
+		if not actorBridge then return end
+
+		local bridgeChannel = actorBridge[%s]
+		if not bridgeChannel then return end
+		
+		local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+		local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+
+		local ss = util:SimpleSerializer()
+
+		local data = ss.deserialize((...))
+		bridgeChannel.%s:Fire((unpack or table.unpack)(data, 1, data.n))
+	]], typeEncode(channelCommId), private and "_" or "___")), serialized })
 	sendStackAppended:Fire()
 end
 
@@ -54,7 +77,7 @@ local function trySend(row)
 	end
 	
 	lastSent = current
-	row[1].__:Fire(row[2])
+	run_on_actor(unpack(row))
 	return true
 end
 
@@ -82,7 +105,7 @@ end)
 
 local bridgeBase = {
 	Fire = function(self, ...)
-		spawn(send, self, ...)
+		spawn(fire, self.Actor, self.ID, false, ...)
 	end,
 
 	Invoke = function(self, ...)
@@ -91,15 +114,14 @@ local bridgeBase = {
 		local id = http:GenerateGUID(false)
 		local returned
 
-		local conn
-		conn = self._.Event:Connect(function(data)
+		local conn; conn = self._.Event:Connect(function(data)
 			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
 			end
 		end)
 
-		self:Fire({
+		spawn(fire, self.Actor, self.ID, true, {
 			__ActorBridge = true,
 			type = "invoke",
 			id = id,
@@ -123,144 +145,72 @@ local bridgeBase = {
 		end
 
 		return self
-	end,
-
-	AwaitSyncedTable = function(self)
-		self:AwaitConnection()
-
-		while not self.SyncedTable do
-			wait()
-		end
-
-		return self.SyncedTable
 	end
 }
 
 bridgeBase = { __index = bridgeBase }
 
-return {
-	new = function(id)
-		local existing = handle[id]
+local utilInited = false
+local ac = "Actor"
 
-		if existing then
-			return existing
+return {
+	new = function(actor)
+		local ok = pcall(function()
+			if actor.ClassName ~= ac then
+				error()
+			end
+		end)
+
+		if not ok then
+			error("Attempt to use ActorBridge with a non-Actor object", 0)
 		end
 
-		local channelComm = get_comm_channel(id)
+		local channelCommId, received = create_comm_channel()
 
-		local ev = inew("BindableEvent")
-		local event = inew("BindableEvent")
-		local invokeEvent = inew("BindableEvent")
+		local onFireEvent = inew("BindableEvent")
+		local onInvokeEvent = inew("BindableEvent")
 
 		local bridge = setmetatable({
-			ID = id,
+			ID = channelCommId,
 
-			Event = event,
+			Event = onFireEvent,
+			Actor = actor,
 
-			_ = invokeEvent,
-			__ = channelComm,
-			___ = ev,
+			_ = onInvokeEvent,
 
 			OnInvoke = function() end,
 
 			Connected = false
 		}, bridgeBase)
 
-		handle[id] = bridge
+		received.Event:Connect(function(data)
+			local dat = ss.deserialize(data)
+			local message = dat[1]
 
-		local lastModeConn
-		ev.Event:Connect(function(...)
-			if ... == "SET_MODE" then
-				bridge.SyncedTable = nil
-
-				if lastModeConn then
-					lastModeConn:Disconnect()
-					lastModeConn = nil
-				end
-
-				local _, mode, tbl, t = ...
-
-				if mode == "SYNC_TABLE" then
-					tbl = ss.deserialize(tbl)
-					tbl = type(tbl) == "table" and tbl or { }
-
-					local tableKeysCache = { }
-					for i, v in tbl do
-						tableKeysCache[i] = t
-					end
-					
-					local tableUpdating = false
-					local tableUpdateCache = { }
-					local function pushUpdates(t)
-						if tableUpdating then return end
-						tableUpdating = true
-
-						bridge:Fire("SETMODE", tableUpdateCache, t)
-						tableUpdateCache = { }
-
-						wait()
-						tableUpdating = false
-					end
-
-					bridge.SyncedTable = setmetatable({ }, {
-						__index = tbl,
-
-						__newindex = function(s, k, v)
-							if s[k] ~= v or type(v) == "table" then
-								t = tick()
-								tableUpdateCache[k] = { v, t }
-								defer(pushUpdates, t)
-								tbl[k] = v
-								tableKeysCache[k] = t
-							end
-						end,
-
-						__iter = function()
-							return next, tbl, nil
-						end,
-
-						__pairs = function()
-							return next, tbl, nil
-						end,
-
-						__len = function()
-							return #tbl
-						end
-					})
-
-					lastModeConn = event.Event:Connect(function(m, c, t)
-						if m == "SETMODE" then
-							for k, va in c do
-								local v, t = va[1], va[2]
-
-								if (tableKeysCache[k] or 0) < t then
-									tbl[k] = v
-									tableKeysCache[k] = v ~= nil and t or nil
-								end
-							end
-						end
-					end)
-				end
-
-				return
-			end
-
-			if isMessage((...), "invoke") or isMessage((...), "invoke2") then
-				invokeEvent:Fire(...)
-			elseif isMessage((...), "connected") then
+			if isMessage(message, "invoke") then
+				onInvokeEvent:Fire(message)
+			elseif isMessage(message, "invoke2") then
+				onInvokeEvent:Fire(message)
+			elseif isMessage(message, "connected") then
 				bridge.Connected = true
+
+				run_on_actor(actor, [[
+					local c = _G._ActorBridge[...]
+					if not c then return end
+					c.Connected = true
+				]], channelCommId)
 			else
-				event:Fire(...)
+				onFireEvent:Fire(unpack(dat, 1, dat.n))
 			end
 		end)
 
-		invokeEvent.Event:Connect(function(data)
+		onInvokeEvent.Event:Connect(function(data)
 			if not isMessage(data, "invoke") then
 				return
 			end
 
 			local args = data.args
-			spawn(send, bridge, {
+			fire(actor, bridge.ID, true, {
 				__ActorBridge = true,
 				type = "invoke2",
 				id = data.id,
@@ -268,11 +218,93 @@ return {
 			})
 		end)
 
-		spawn(send, bridge, {
-			__ActorBridge = true,
-			type = "connected"
-		})
+		if not utilInited then
+			utilInited = true
+			run_on_actor(actor, [[
+				local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+				local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+				util:SimpleSerializer()
+			]])
+		end
 
 		return bridge
+	end,
+	newSyncedTable = function(bridge, formerTable)
+		local st = bridge.SyncedTable
+		if st then
+			return st
+		end
+
+		bridge:AwaitConnection()
+
+		st = bridge.SyncedTable
+		if st then
+			return st
+		end
+
+		local tbl = type(formerTable) == "table" and formerTable or { }
+		local tableKeysCache = { }
+
+		local t = tick()
+		for i, v in tbl do
+			tableKeysCache[i] = t
+		end
+		
+		local tableUpdating = false
+		local tableUpdateCache = { }
+		local function pushUpdates(t)
+			if tableUpdating then return end
+			tableUpdating = true
+			
+			bridge:Fire("SETMODE", tableUpdateCache, t)
+			tableUpdateCache = { }
+			
+			wait()
+			tableUpdating = false
+		end
+
+		bridge.Event.Event:Connect(function(m, c, t)
+			if m == "SETMODE" then
+				for k, va in c do
+					local v, t = va[1], va[2]
+					
+					if (tableKeysCache[k] or 0) < t then
+						tbl[k] = v
+						tableKeysCache[k] = v ~= nil and t or nil
+					end
+				end
+			end
+		end)
+
+		bridge:Fire("SET_MODE", "SYNC_TABLE", ss.serialize(tbl), t)
+
+		st = setmetatable({ }, {
+			__index = tbl,
+
+			__newindex = function(s, k, v)
+				if s[k] ~= v or type(v) == "table" then
+					t = tick()
+					tableUpdateCache[k] = { v, t }
+					defer(pushUpdates, t)
+					tbl[k] = v
+					tableKeysCache[k] = t
+				end
+			end,
+
+			__iter = function()
+				return next, tbl, nil
+			end,
+
+			__pairs = function()
+				return next, tbl, nil
+			end,
+
+			__len = function()
+				return #tbl
+			end
+		})
+
+		bridge.SyncedTable = st
+		return st
 	end
 }
