@@ -23,7 +23,10 @@ local spawn = task.spawn
 local select = select
 local tick = tick
 
-local http = game:GetService("HttpService")
+local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+
+local ss = util:SimpleSerializer()
 
 local function packArgs(...)
 	local n = select("#", ...)
@@ -75,7 +78,7 @@ local insert = table.insert
 local remove = table.remove
 
 local function send(self, ...)
-	insert(sendStack, { self, http:JSONEncode(packArgs(...)) })
+	insert(sendStack, { self, ss.serialize(packArgs(...)) })
 	sendStackAppended:Fire()
 end
 
@@ -109,6 +112,7 @@ spawn(function()
 	end
 end)
 
+local http = game:GetService("HttpService")
 local bridgeBase = {
 	Fire = function(self, ...)
 		spawn(send, self, ...)
