@@ -3,6 +3,8 @@ local POST_Speed = 1 / 24
 local type = type
 local tostring = tostring
 local format = string.format
+
+local pack = table.pack
 local unpack = table.unpack or unpack
 
 local inew = Instance.new
@@ -25,43 +27,6 @@ local comm_ids = 0
 local create_comm_channel = getfenv().create_comm_channel or function()
 	comm_ids += 1
 	return comm_ids, Instance.new("BindableEvent")
-end
-
-local function packArgs(...)
-	local n = select("#", ...)
-	local values = { }
-
-	for i = 1, n do
-		local value = select(i, ...)
-
-		if value == nil then
-			values[i] = { __ab_nil = true }
-		else
-			values[i] = { value = value }
-		end
-	end
-
-	return {
-		n = n,
-		values = values
-	}
-end
-
-local function unpackArgs(p)
-	local n = type(p) == "table" and tonumber(p.n) or 0
-	local values = type(p) == "table" and p.values or nil
-	local result = { }
-
-	for i = 1, n do
-		local item = values and values[i]
-
-		if item and item.__ab_nil ~= true then
-			result[i] = item.value
-		end
-	end
-
-	result.n = n
-	return result
 end
 
 local function isMessage(data, messageType)
@@ -109,9 +74,8 @@ local function fire(actor, channelCommId, private, ...)
 		    end
 		end
 
-		local unpackArgs = table.unpack or unpack
-		bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
-	]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(packArgs(...)) })
+		bridgeChannel.%s:Fire((unpack or table.unpack)(args, 1, n))
+	]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(pack(...)) })
 	sendStackAppended:Fire()
 end
 
@@ -155,37 +119,31 @@ local bridgeBase = {
 		self:AwaitConnection()
 
 		local id = http:GenerateGUID(false)
-
-		local payload = {
-			__ActorBridge = true,
-			type = "invoke",
-			id = id,
-			args = packArgs(...)
-		}
-
 		local returned
 
-		local conn
-		conn = self._.Event:Connect(function(data)
+		local conn; conn = self._.Event:Connect(function(data)
 			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
 			end
 		end)
 
-		spawn(fire, self.Actor, self.ID, true, payload)
+		spawn(fire, self.Actor, self.ID, true, {
+			__ActorBridge = true,
+			type = "invoke",
+			id = id,
+			args = pack(...)
+		})
 
 		while returned == nil do
 			wait()
 		end
 
-		local results = unpackArgs(returned)
-
-		if not results[1] then
-			error(results[2], 0)
+		if not returned[1] then
+			error(returned[2], 0)
 		end
 
-		return unpack(results, 2, results.n)
+		return unpack(returned, 2, returned.n)
 	end,
 
 	AwaitConnection = function(self)
@@ -200,10 +158,12 @@ local bridgeBase = {
 bridgeBase = { __index = bridgeBase }
 
 local utilInited = false
+local ac = "Actor"
+
 return {
 	new = function(actor)
 		local ok = pcall(function()
-			if actor.ClassName ~= "Actor" then
+			if actor.ClassName ~= ac then
 				error()
 			end
 		end)
@@ -231,15 +191,13 @@ return {
 		}, bridgeBase)
 
 		received.Event:Connect(function(data)
-			local dat = unpackArgs(ss.deserialize(data))
+			local dat = ss.deserialize(data)
 			local message = dat[1]
 
 			if isMessage(message, "invoke") then
 				onInvokeEvent:Fire(message)
-
 			elseif isMessage(message, "invoke2") then
 				onInvokeEvent:Fire(message)
-
 			elseif isMessage(message, "connected") then
 				bridge.Connected = true
 
@@ -258,12 +216,12 @@ return {
 				return
 			end
 
-			local args = unpackArgs(data.args)
+			local args = data.args
 			fire(actor, bridge.ID, true, {
 				__ActorBridge = true,
 				type = "invoke2",
 				id = data.id,
-				args = packArgs(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+				args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
 			})
 		end)
 
@@ -280,7 +238,6 @@ return {
 	end,
 	newSyncedTable = function(bridge, formerTable)
 		local st = bridge.SyncedTable
-
 		if st then
 			return st
 		end
@@ -288,7 +245,6 @@ return {
 		bridge:AwaitConnection()
 
 		st = bridge.SyncedTable
-
 		if st then
 			return st
 		end
