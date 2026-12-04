@@ -140,6 +140,10 @@ bridgeBase = { __index = bridgeBase }
 
 return {
 	new = function(id)
+		if type(id) ~= "string" and type(id) ~= "number" then
+			error("Attempt to use ActorBridge with invalid ID type (string or number expected)", 0)
+		end
+		
 		local existing = handle[id]
 
 		if existing then
