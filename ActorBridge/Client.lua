@@ -48,6 +48,9 @@ local insert = table.insert
 local remove = table.remove
 
 local function fire(actor, channelCommId, private, ...)
+	local serialized = ss.serialize(pack(...))
+	print("CLIENT SENT", serialized)
+	
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
 		if not actorBridge then return end
@@ -75,7 +78,7 @@ local function fire(actor, channelCommId, private, ...)
 		end
 
 		bridgeChannel.%s:Fire((unpack or table.unpack)(args, 1, n))
-	]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(pack(...)) })
+	]], typeEncode(channelCommId), private and "_" or "___")), serialized })
 	sendStackAppended:Fire()
 end
 
