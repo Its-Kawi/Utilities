@@ -1,5 +1,7 @@
 local char = string.char
 local byte = string.byte
+local sub = string.sub
+local stringFind = string.find
 
 local abs = math.abs
 local max = math.max
@@ -529,19 +531,21 @@ local customDescriptors = {
 }
 
 local DataStream do
-	local DSF = {}
+	local DSF = { }
 	DSF.__index = DSF
 
 	DataStream = {
 		new = function(data)
-			if typeof(data) == "string" then
-				data = buffer_fromstring(data)
-			elseif typeof(data) ~= "buffer" then
+			local dataType = typeof(data)
+
+			if dataType == "buffer" then
+				data = buffer_tostring(data)
+			elseif dataType ~= "string" then
 				error("DataStream expects a string or buffer", 2)
 			end
 
 			return setmetatable({
-				buffer = data,
+				data = data,
 				cursor = 0
 			}, DSF)
 		end
@@ -552,20 +556,31 @@ local DataStream do
 	end
 
 	function DSF:readByte()
-		return buffer_readu8(self.buffer, self.cursor), self:move()
+		local cursor = self.cursor + 1
+		self.cursor = cursor
+
+		return byte(self.data, cursor)
 	end
 
 	function DSF:readChar()
-		return char((self:readByte()))
+		return char(self:readByte())
 	end
 
 	function DSF:readChars(amount)
-		return buffer_readstring(self.buffer, self.cursor, amount), self:move(amount)
+		local cursor = self.cursor + 1
+		self.cursor += amount
+
+		return sub(self.data, cursor, cursor + amount - 1)
 	end
 end
 
 local textEnd = types.TextEnd
 local tableEnd = types.TableEnd
+local textEndByte = byte(textEnd)
+local tableEndByte = byte(tableEnd)
+
+local stringMarkerPattern = "[" .. ESC .. textEnd .. "]"
+local decodersByByte = { }
 
 local decoders; decoders = {
 	[types.EmptyString] = function(self, stream)
@@ -578,31 +593,50 @@ local decoders; decoders = {
 		return stream:readChars(2)
 	end,
 	[types.String] = function(self, stream)
-		local str = { }
-		local isEscape = false
+		local data = stream.data
+		local start = stream.cursor + 1
+		local pos = start
+		local len = #data
+
+		local chunks
 
 		while true do
-			local char = stream:readChar()
-			if char == ESC then
-				if isEscape then
-					insert(str, char)
-					isEscape = false
-				else
-					isEscape = true
-				end
-			elseif isEscape then
-				insert(str, char)
-				isEscape = false
-			else
-				if char == textEnd then
-					break
-				end
-				
-				insert(str, char)
-			end
-		end
+			local at = stringFind(data, stringMarkerPattern, pos)
 
-		return concat(str, "")
+			if not at then
+				error(malformedDataError, 0)
+			end
+
+			if byte(data, at) == textEndByte then
+				stream.cursor = at
+
+				if not chunks then
+					return sub(data, start, at - 1)
+				end
+
+				if at > pos then
+					chunks[#chunks + 1] = sub(data, pos, at - 1)
+				end
+
+				return concat(chunks)
+			end
+
+			if not chunks then
+				chunks = { }
+			end
+
+			if at > pos then
+				chunks[#chunks + 1] = sub(data, pos, at - 1)
+			end
+
+			local escapedAt = at + 1
+			if escapedAt > len then
+				error(malformedDataError, 0)
+			end
+
+			chunks[#chunks + 1] = sub(data, escapedAt, escapedAt)
+			pos = escapedAt + 1
+		end
 	end,
 	[types.Buffer] = function(self, stream)
 		return buffer_fromstring(self[types.String](self, stream))
@@ -764,17 +798,18 @@ local decoders; decoders = {
 	end,
 	
 	readNext = function(self, stream)
-		local char = stream:readChar()
-		local decoder = decoders[char]
-		if typeof(decoder) == "function" then
-			return (decoder(self, stream))
-		else
-			if char == tableEnd then
-				return nil, true
-			end
-			
-			error(charError .. char)
+		local code = stream:readByte()
+		local decoder = decodersByByte[code]
+
+		if decoder then
+			return decoder(self, stream)
 		end
+
+		if code == tableEndByte then
+			return nil, true
+		end
+
+		error(charError .. (code and char(code) or ""), 0)
 	end
 }
 
@@ -791,6 +826,12 @@ for i, v in sizes do
 	
 	decoders[types[v .. "Integer"]] = function(self, stream)
 		return base256decode(stream:readChars(i))
+	end
+end
+
+for tag, decoder in decoders do
+	if typeof(tag) == "string" and #tag == 1 then
+		decodersByByte[byte(tag)] = decoder
 	end
 end
 
