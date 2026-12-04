@@ -41,7 +41,7 @@ local remove = table.remove
 
 local function send(self, ...)
 	local serialized = ss.serialize(pack(...))
-	-- warn("ACTOR SENT", serialized)
+	warn("1 ACTOR SENT", serialized)
 	
 	insert(sendStack, { self, serialized })
 	sendStackAppended:Fire()
@@ -169,7 +169,7 @@ local function newChannel(id)
 
 	local lastModeConn
 	ev.Event:Connect(function(data, ...)
-		-- warn("ACTOR INTERNAL GOT", ss.serialize(pack(data, ...)))
+		warn("2 ACTOR INTERNAL GOT", ss.serialize(pack(data, ...)))
 		
 		if data == "SET_MODE" then
 			bridge.SyncedTable = nil
