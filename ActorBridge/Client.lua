@@ -1,68 +1,149 @@
 local type = type
 local tostring = tostring
 local format = string.format
-
-local pack = table.pack
 local unpack = table.unpack or unpack
-local next = next
 
-local wait = wait
 local inew = Instance.new
 local typeof = typeof
 local error = error
 local pcall = pcall
+local wait = task.wait or wait
+local spawn = task.spawn
+local select = select
 
 local http = game:GetService("HttpService")
-local pack = table.pack
-local unpack = unpack
 
 local run_on_actor = getfenv().run_on_actor or function() end
+
 local create_comm_channel = getfenv().create_comm_channel or function()
-	return Instance.new("BindableEvent"), http:GenerateGUID(false)
+	return http:GenerateGUID(false), Instance.new("BindableEvent")
 end
 
-local function typeEncode(v)
-	local t = type(v)
-	local s = tostring(v)
+local function packArgs(...)
+	local n = select("#", ...)
+	local values = { }
 
-	if t == "number" then
-		return s
-	else
-		return format("%q", s)
+	for i = 1, n do
+		local value = select(i, ...)
+
+		if value == nil then
+			values[i] = { __ab_nil = true }
+		else
+			values[i] = { value = value }
+		end
 	end
+
+	return {
+		n = n,
+		values = values
+	}
+end
+
+local function unpackArgs(p)
+	local n = type(p) == "table" and tonumber(p.n) or 0
+	local values = type(p) == "table" and p.values or nil
+	local result = { }
+
+	for i = 1, n do
+		local item = values and values[i]
+
+		if item and item.__ab_nil ~= true then
+			result[i] = item.value
+		end
+	end
+
+	result.n = n
+	return result
+end
+
+local function isMessage(data, messageType)
+	return type(data) == "table" and data.__ActorBridge == true and (messageType == nil or data.type == messageType)
+end
+
+local function typeEncode(value)
+	if type(value) == "number" then
+		return tostring(value)
+	end
+
+	return format("%q", tostring(value))
 end
 
 local function fire(actor, channelCommId, private, ...)
-	run_on_actor(actor, "local actorBridge = _G._ActorBridge\nif not actorBridge then return end\nlocal bridgeChannel = actorBridge[" .. typeEncode(channelCommId) .. "]\nif not bridgeChannel then return end\nlocal d = game:GetService('HttpService'):JSONDecode(...)\nbridgeChannel." .. (private and "_" or "____") .. ":Fire(unpack(d, 1, d.n))", http:JSONEncode(pack(...)))
+	local channel = private and "_" or "___"
+
+	local code = format([[
+local actorBridge = _G._ActorBridge
+if not actorBridge then return end
+
+local bridgeChannel = actorBridge[%s]
+if not bridgeChannel then return end
+
+local HttpService = game:GetService("HttpService")
+local data = HttpService:JSONDecode(...)
+
+local args = { }
+local n = tonumber(data.n) or 0
+
+for i = 1, n do
+    local item = data.values and data.values[i]
+
+    if item and item.__ab_nil ~= true then
+        args[i] = item.value
+    end
+end
+
+local unpackArgs = table.unpack or unpack
+bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
+]], typeEncode(channelCommId), channel)
+
+	run_on_actor(actor, code, http:JSONEncode(packArgs(...)))
 end
 
 local bridgeBase = {
 	Fire = function(self, ...)
-		fire(self.Actor, self.ID, false, ...)
+		spawn(fire, self.Actor, self.ID, false, ...)
 	end,
+
 	Invoke = function(self, ...)
 		self:AwaitConnection()
 
 		local id = http:GenerateGUID(false)
-		local payload = { type = "invoke", id = id, args = pack(...) }
+
+		local payload = {
+			__ActorBridge = true,
+			type = "invoke",
+			id = id,
+			args = packArgs(...)
+		}
 
 		local returned
-		local conn; conn = self._.Event:Connect(function(data)
-			if type(data) == "table" and data.type == "invoke2" and data.id == id then
+
+		local conn
+		conn = self._.Event:Connect(function(data)
+			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
 			end
 		end)
 
-		fire(self.Actor, self.ID, true, payload)
-		while not returned do wait()end
+		spawn(fire, self.Actor, self.ID, true, payload)
 
-		if not returned[1] then error(returned[2], 0) end
-		return unpack(returned, 2, returned.n)
+		while returned == nil do
+			wait()
+		end
+
+		local results = unpackArgs(returned)
+
+		if not results[1] then
+			error(results[2], 0)
+		end
+
+		return unpack(results, 2, results.n)
 	end,
+
 	AwaitConnection = function(self)
 		while not self.Connected do
-			self._Connected.Event:Wait()
+			wait()
 		end
 
 		return self
@@ -72,21 +153,20 @@ local bridgeBase = {
 bridgeBase = { __index = bridgeBase }
 
 local function newBridge(actor)
-	local s, e = pcall(function()
+	local ok = pcall(function()
 		if actor.ClassName ~= "Actor" then
 			error()
 		end
 	end)
 
-	if not s then
-		return error("Attempt to use ActorBridge with a non-Actor object", 0)
+	if not ok then
+		error("Attempt to use ActorBridge with a non-Actor object", 0)
 	end
 
 	local channelCommId, received = create_comm_channel()
 
 	local onFireEvent = inew("BindableEvent")
 	local onInvokeEvent = inew("BindableEvent")
-	local connectedEvent = inew("BindableEvent")
 
 	local bridge = setmetatable({
 		ID = channelCommId,
@@ -95,7 +175,6 @@ local function newBridge(actor)
 		Actor = actor,
 
 		_ = onInvokeEvent,
-		_Connected = connectedEvent,
 
 		OnInvoke = function() end,
 
@@ -103,34 +182,40 @@ local function newBridge(actor)
 	}, bridgeBase)
 
 	received.Event:Connect(function(data)
-		local dat = http:JSONDecode(data)
+		local dat = unpackArgs(http:JSONDecode(data))
+		local message = dat[1]
 
-		if type(dat[1]) == "table" then
-			local d = dat[1]
-			if d.type == "invoke" then
-				if type(d.args) == "table" then
-					onInvokeEvent:Fire(d)
-				end
-			elseif d.type == "invoke2" then
-				onInvokeEvent:Fire(d)
-			elseif d.type == "connected" then
-				bridge.Connected = true
-				connectedEvent:Fire()
+		if isMessage(message, "invoke") then
+			onInvokeEvent:Fire(message)
 
-				run_on_actor(actor, "local c = _G._ActorBridge[...]\nif not c then return end\nc.Connected = true\nc._Connected:Fire()", channelCommId)
-			else
-				onFireEvent:Fire(unpack(dat, 1, dat.n))
-			end
+		elseif isMessage(message, "invoke2") then
+			onInvokeEvent:Fire(message)
+
+		elseif isMessage(message, "connected") then
+			bridge.Connected = true
+			
+			run_on_actor(actor, [[
+local c = _G._ActorBridge[...]
+if not c then return end
+c.Connected = true
+]], channelCommId)
 		else
 			onFireEvent:Fire(unpack(dat, 1, dat.n))
 		end
 	end)
 
 	onInvokeEvent.Event:Connect(function(data)
-		if type(data) ~= "table" or data.type ~= "invoke" then return end
+		if not isMessage(data, "invoke") then
+			return
+		end
 
-		local args = data.args or { }
-		fire(actor, bridge.ID, true, { type = "invoke2", id = data.id, args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n or #args))) })
+		local args = unpackArgs(data.args)
+		fire(actor, bridge.ID, true, {
+			__ActorBridge = true,
+			type = "invoke2",
+			id = data.id,
+			args = packArgs(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+		})
 	end)
 
 	return bridge
@@ -140,6 +225,7 @@ return {
 	new = newBridge,
 	newSyncedTable = function(bridge, formerTable)
 		local st = bridge.SyncedTable
+
 		if st then
 			return st
 		end
@@ -147,11 +233,12 @@ return {
 		bridge:AwaitConnection()
 
 		st = bridge.SyncedTable
+
 		if st then
 			return st
 		end
 
-		local tbl = type(formerTable) == "table" and formerTable or { }
+		local tbl = type(formerTable) == "table" and formerTable or {}
 
 		bridge.Event.Event:Connect(function(m, k, v)
 			if m == "SETMODE" and k ~= nil then
@@ -160,6 +247,7 @@ return {
 		end)
 
 		bridge:Fire("SET_MODE", "SYNC_TABLE", tbl)
+
 		st = setmetatable({ }, {
 			__index = tbl,
 
