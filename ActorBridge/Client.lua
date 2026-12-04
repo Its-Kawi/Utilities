@@ -106,7 +106,7 @@ local function fire(actor, channelCommId, private, ...)
 
 		local unpackArgs = table.unpack or unpack
 		bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
-]], typeEncode(channelCommId), private and "_" or "___")), ss.deserialize(packArgs(...)) })
+]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(packArgs(...)) })
 	sendStackAppended:Fire()
 end
 
