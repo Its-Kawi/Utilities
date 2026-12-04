@@ -42,8 +42,6 @@ local remove = table.remove
 local http = game:GetService("HttpService")
 local function send(self, ...)
 	local serialized = ss.serialize(pack(...))
-	warn("1 ACTOR SENT", serialized, http:JSONEncode(pack(...)))
-	
 	insert(sendStack, { self, serialized })
 	sendStackAppended:Fire()
 end
@@ -170,8 +168,6 @@ local function newChannel(id)
 
 	local lastModeConn
 	ev.Event:Connect(function(data, ...)
-		warn("2 ACTOR INTERNAL GOT", ss.serialize(pack(data, ...)), http:JSONEncode(pack(data, ...)))
-		
 		if data == "SET_MODE" then
 			bridge.SyncedTable = nil
 
