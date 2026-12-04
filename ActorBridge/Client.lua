@@ -84,7 +84,7 @@ end
 
 local function trySend(row)
 	local current = tick()
-	if tick() - lastSent < POST_Speed then
+	if current - lastSent < POST_Speed then
 		return false
 	end
 	
@@ -97,8 +97,9 @@ sendStackAppended.Event:Connect(function()
 	local first = sendStack[1]
 	if not first then return end
 
-	remove(sendStack, 1)
-	trySend(first)
+	if trySend(first) then
+		remove(sendStack, 1)
+	end
 end)
 
 spawn(function()
