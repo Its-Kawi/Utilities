@@ -1,3 +1,5 @@
+local POST_Speed = 1 / 24
+
 local type = type
 local tostring = tostring
 local format = string.format
@@ -10,6 +12,7 @@ local pcall = pcall
 local wait = task.wait or wait
 local spawn = task.spawn
 local select = select
+local tick = tick
 
 local http = game:GetService("HttpService")
 
@@ -70,36 +73,69 @@ local function typeEncode(value)
 	return format("%q", tostring(value))
 end
 
+local sendStackAppended = inew("BindableEvent")
+local sendStack = { }
+local lastSent = tick()
+local insert = table.insert
+local remove = table.remove
+
 local function fire(actor, channelCommId, private, ...)
-	local channel = private and "_" or "___"
+	insert(sendStack, { actor, (format([[
+		local actorBridge = _G._ActorBridge
+		if not actorBridge then return end
 
-	local code = format([[
-local actorBridge = _G._ActorBridge
-if not actorBridge then return end
+		local bridgeChannel = actorBridge[%s]
+		if not bridgeChannel then return end
 
-local bridgeChannel = actorBridge[%s]
-if not bridgeChannel then return end
+		local HttpService = game:GetService("HttpService")
+		local data = HttpService:JSONDecode(...)
 
-local HttpService = game:GetService("HttpService")
-local data = HttpService:JSONDecode(...)
+		local args = { }
+		local n = tonumber(data.n) or 0
 
-local args = { }
-local n = tonumber(data.n) or 0
+		for i = 1, n do
+		    local item = data.values and data.values[i]
 
-for i = 1, n do
-    local item = data.values and data.values[i]
+		    if item and item.__ab_nil ~= true then
+		        args[i] = item.value
+		    end
+		end
 
-    if item and item.__ab_nil ~= true then
-        args[i] = item.value
-    end
+		local unpackArgs = table.unpack or unpack
+		bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
+]], typeEncode(channelCommId), private and "_" or "___")), http:JSONEncode(packArgs(...)) })
+	sendStackAppended:Fire()
 end
 
-local unpackArgs = table.unpack or unpack
-bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
-]], typeEncode(channelCommId), channel)
+local function trySend(row)
+	local current = tick()
+	if tick() - lastSent < POST_Speed then
+		return false
+	end
 
-	run_on_actor(actor, code, http:JSONEncode(packArgs(...)))
+	run_on_actor(unpack(row))
+	return true
 end
+
+sendStackAppended.Event:Connect(function()
+	local first = sendStack[1]
+	if not first then return end
+
+	trySend(first)
+end)
+
+spawn(function()
+	while wait(POST_Speed / 2.1) do
+		if #sendStack > 0 then
+			local first = sendStack[1]
+			if not first then return end
+
+			if trySend(first) then
+				remove(sendStack, 1)
+			end
+		end
+	end
+end)
 
 local bridgeBase = {
 	Fire = function(self, ...)
@@ -240,23 +276,32 @@ return {
 			return st
 		end
 
-		local tbl = type(formerTable) == "table" and formerTable or {}
+		local tbl = type(formerTable) == "table" and formerTable or { }
+		local tableKeysCache = { }
 
-		bridge.Event.Event:Connect(function(m, k, v)
-			if m == "SETMODE" and k ~= nil then
+		bridge.Event.Event:Connect(function(m, k, v, t)
+			if m == "SETMODE" and k ~= nil and (tableKeysCache[k] or 0) < t then
 				tbl[k] = v
+				tableKeysCache[k] = v ~= nil and t or nil
 			end
 		end)
+		
+		local t = tick()
+		for i, v in tbl do
+			tableKeysCache[i] = t
+		end
 
-		bridge:Fire("SET_MODE", "SYNC_TABLE", tbl)
+		bridge:Fire("SET_MODE", "SYNC_TABLE", tbl, t)
 
 		st = setmetatable({ }, {
 			__index = tbl,
 
 			__newindex = function(s, k, v)
 				if s[k] ~= v or type(v) == "table" then
-					bridge:Fire("SETMODE", k, v)
+					t = tick()
+					bridge:Fire("SETMODE", k, v, t)
 					tbl[k] = v
+					tableKeysCache[k] = t
 				end
 			end,
 
