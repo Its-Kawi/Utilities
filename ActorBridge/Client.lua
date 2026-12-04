@@ -1,3 +1,5 @@
+warn("ello")
+
 local POST_Speed = 1 / 24
 
 local type = type
@@ -253,21 +255,21 @@ return {
 		
 		local tableUpdating = false
 		local tableUpdateCache = { }
-		local function pushUpdates()
+		local function pushUpdates(t)
 			if tableUpdating then return end
 			tableUpdating = true
 			
-			bridge:Fire("SETMODE", tableUpdateCache)
+			bridge:Fire("SETMODE", tableUpdateCache, t)
 			tableUpdateCache = { }
 			
 			wait()
 			tableUpdating = false
 		end
 
-		bridge.Event.Event:Connect(function(m, c)
+		bridge.Event.Event:Connect(function(m, c, t)
 			if m == "SETMODE" then
-				for k, va in c do
-					local v, t = va[1], va[2]
+				for k, v in c do
+					v = v[1]
 					
 					if (tonumber(tableKeysCache[k]) or 0) < t then
 						tbl[k] = v
@@ -285,8 +287,8 @@ return {
 			__newindex = function(s, k, v)
 				if s[k] ~= v or type(v) == "table" then
 					t = tick()
-					tableUpdateCache[k] = { v, t }
-					defer(pushUpdates)
+					tableUpdateCache[k] = { v }
+					defer(pushUpdates, t)
 					tbl[k] = v
 					tableKeysCache[k] = t
 				end
