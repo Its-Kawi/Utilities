@@ -49,7 +49,7 @@ local remove = table.remove
 
 local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	-- print("CLIENT SENT", serialized)
+	print("1 CLIENT SENT", serialized)
 	
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
@@ -196,7 +196,7 @@ return {
 		}, bridgeBase)
 
 		received.Event:Connect(function(data)
-			-- print("CLIENT INTERNAL GOT", data)
+			print("2 CLIENT INTERNAL GOT", data)
 			
 			local dat = ss.deserialize(data)
 			local message = dat[1]
