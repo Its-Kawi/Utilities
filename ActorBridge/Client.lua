@@ -111,7 +111,7 @@ local function fire(actor, channelCommId, private, ...)
 
 		local unpackArgs = table.unpack or unpack
 		bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
-]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(packArgs(...)) })
+	]], typeEncode(channelCommId), private and "_" or "___")), ss.serialize(packArgs(...)) })
 	sendStackAppended:Fire()
 end
 
@@ -200,86 +200,84 @@ local bridgeBase = {
 bridgeBase = { __index = bridgeBase }
 
 local utilInited = false
-local function newBridge(actor)
-	local ok = pcall(function()
-		if actor.ClassName ~= "Actor" then
-			error()
-		end
-	end)
-
-	if not ok then
-		error("Attempt to use ActorBridge with a non-Actor object", 0)
-	end
-
-	local channelCommId, received = create_comm_channel()
-
-	local onFireEvent = inew("BindableEvent")
-	local onInvokeEvent = inew("BindableEvent")
-
-	local bridge = setmetatable({
-		ID = channelCommId,
-
-		Event = onFireEvent,
-		Actor = actor,
-
-		_ = onInvokeEvent,
-
-		OnInvoke = function() end,
-
-		Connected = false
-	}, bridgeBase)
-
-	received.Event:Connect(function(data)
-		local dat = unpackArgs(ss.deserialize(data))
-		local message = dat[1]
-
-		if isMessage(message, "invoke") then
-			onInvokeEvent:Fire(message)
-
-		elseif isMessage(message, "invoke2") then
-			onInvokeEvent:Fire(message)
-
-		elseif isMessage(message, "connected") then
-			bridge.Connected = true
-			
-			run_on_actor(actor, [[
-local c = _G._ActorBridge[...]
-if not c then return end
-c.Connected = true
-]], channelCommId)
-		else
-			onFireEvent:Fire(unpack(dat, 1, dat.n))
-		end
-	end)
-
-	onInvokeEvent.Event:Connect(function(data)
-		if not isMessage(data, "invoke") then
-			return
-		end
-
-		local args = unpackArgs(data.args)
-		fire(actor, bridge.ID, true, {
-			__ActorBridge = true,
-			type = "invoke2",
-			id = data.id,
-			args = packArgs(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
-		})
-	end)
-	
-	if not utilInited then
-		utilInited = true
-		run_on_actor(actor, [[
-			local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
-			local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
-			util:SimpleSerializer()
-		]])
-	end
-
-	return bridge
-end
-
 return {
-	new = newBridge,
+	new = function(actor)
+		local ok = pcall(function()
+			if actor.ClassName ~= "Actor" then
+				error()
+			end
+		end)
+
+		if not ok then
+			error("Attempt to use ActorBridge with a non-Actor object", 0)
+		end
+
+		local channelCommId, received = create_comm_channel()
+
+		local onFireEvent = inew("BindableEvent")
+		local onInvokeEvent = inew("BindableEvent")
+
+		local bridge = setmetatable({
+			ID = channelCommId,
+
+			Event = onFireEvent,
+			Actor = actor,
+
+			_ = onInvokeEvent,
+
+			OnInvoke = function() end,
+
+			Connected = false
+		}, bridgeBase)
+
+		received.Event:Connect(function(data)
+			local dat = unpackArgs(ss.deserialize(data))
+			local message = dat[1]
+
+			if isMessage(message, "invoke") then
+				onInvokeEvent:Fire(message)
+
+			elseif isMessage(message, "invoke2") then
+				onInvokeEvent:Fire(message)
+
+			elseif isMessage(message, "connected") then
+				bridge.Connected = true
+
+				run_on_actor(actor, [[
+					local c = _G._ActorBridge[...]
+					if not c then return end
+					c.Connected = true
+				]], channelCommId)
+			else
+				onFireEvent:Fire(unpack(dat, 1, dat.n))
+			end
+		end)
+
+		onInvokeEvent.Event:Connect(function(data)
+			if not isMessage(data, "invoke") then
+				return
+			end
+
+			local args = unpackArgs(data.args)
+			fire(actor, bridge.ID, true, {
+				__ActorBridge = true,
+				type = "invoke2",
+				id = data.id,
+				args = packArgs(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+			})
+		end)
+
+		if not utilInited then
+			utilInited = true
+			run_on_actor(actor, [[
+				local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+				local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+				util:SimpleSerializer()
+			]])
+		end
+
+		return bridge
+	end,
 	newSyncedTable = function(bridge, formerTable)
 		local st = bridge.SyncedTable
 
