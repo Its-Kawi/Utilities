@@ -1,8 +1,12 @@
 print("Test will run in a short bit...")
 
+local testToIgnore
 if isfile("ActorBridge/CrashReason.txt") then
 	local crashReason = readfile("ActorBridge/CrashReason.txt")
-	if crashReason and crashReason:gsub("\n\r\f\t \0", "") ~= "NONE" then
+	local cleaned = crashReason:gsub("\n\r\f\t \0")
+	if cleaned ~= "NONE" then
+		testToIgnore = cleaned
+		
 		warn("Previous test possible crash reason: " .. crashReason)		
 		warn()
 		
@@ -53,6 +57,12 @@ print()
 
 local function runTest(name, client, actor)
 	writefile("ActorBridge/CrashReason.txt", name)
+	
+	if name:gsub(" ", "") == testToIgnore then
+		log(name, "Client", false, "Test skipped because it caused a crash last time")
+		log(name, "Actor", false, "Test skipped because it caused a crash last time")
+		return false
+	end
 	
 	local newBridge = bridge.new(newActor)
 	local marker = "ActorBridge/Test_" .. tostring(newBridge.ID)
