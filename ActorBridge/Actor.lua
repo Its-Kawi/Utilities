@@ -1,3 +1,5 @@
+local POST_Speed = 1 / 24
+
 local g = _G
 local handle = g._ActorBridge
 
@@ -13,12 +15,13 @@ local get_comm_channel = env.get_comm_channel or function()
 	return Instance.new("BindableEvent")
 end
 
-local unpack = table.unpack or unpack
+local unpack = unpack
 local pcall = pcall
-local wait = task.wait or wait
+local wait = task.wait
 local type = type
 local spawn = task.spawn
 local select = select
+local tick = tick
 
 local http = game:GetService("HttpService")
 
@@ -65,9 +68,46 @@ local function isMessage(data, messageType)
 		and (messageType == nil or data.type == messageType)
 end
 
+local sendStackAppended = inew("BindableEvent")
+local sendStack = { }
+local lastSent = tick()
+local insert = table.insert
+local remove = table.remove
+
 local function send(self, ...)
-	self.__:Fire(http:JSONEncode(packArgs(...)))
+	insert(sendStack, { self, http:JSONEncode(packArgs(...)) })
+	sendStackAppended:Fire()
 end
+
+local function trySend(row)
+	local current = tick()
+	if tick() - lastSent < POST_Speed then
+		return false
+	end
+	
+	row[1].__:Fire(row[2])
+	return true
+end
+
+sendStackAppended.Event:Connect(function()
+	local first = sendStack[1]
+	if not first then return end
+	
+	trySend(first)
+end)
+
+spawn(function()
+	while wait(POST_Speed / 2.1) do
+		if #sendStack > 0 then
+			local first = sendStack[1]
+			if not first then return end
+
+			if trySend(first) then
+				remove(sendStack, 1)
+			end
+		end
+	end
+end)
 
 local bridgeBase = {
 	Fire = function(self, ...)
@@ -168,18 +208,25 @@ local function newChannel(id)
 				lastModeConn = nil
 			end
 
-			local mode, tbl = ...
+			local mode, tbl, t = ...
 
 			if mode == "SYNC_TABLE" then
-				tbl = type(tbl) == "table" and tbl or {}
+				tbl = type(tbl) == "table" and tbl or { }
+				
+				local tableKeysCache = { }
+				for i, v in tbl do
+					tableKeysCache[i] = t
+				end
 
 				bridge.SyncedTable = setmetatable({ }, {
 					__index = tbl,
 
 					__newindex = function(s, k, v)
 						if s[k] ~= v or type(v) == "table" then
-							bridge:Fire("SETMODE", k, v)
+							t = tick()
+							bridge:Fire("SETMODE", k, v, t)
 							tbl[k] = v
+							tableKeysCache[k] = t
 						end
 					end,
 
@@ -196,9 +243,10 @@ local function newChannel(id)
 					end
 				})
 
-				lastModeConn = event.Event:Connect(function(m, k, v)
-					if m == "SETMODE" and k ~= nil then
+				lastModeConn = event.Event:Connect(function(m, k, v, t)
+					if m == "SETMODE" and k ~= nil and (tableKeysCache[k] or 0) < t then
 						tbl[k] = v
+						tableKeysCache[k] = v ~= nil and t or nil
 					end
 				end)
 			end
