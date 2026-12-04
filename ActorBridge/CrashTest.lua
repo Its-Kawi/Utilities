@@ -5,6 +5,8 @@ if isfile("ActorBridge/CrashReason.txt") then
 	if crashReason:gsub("\n\r\f\t \0") ~= "NONE" then
 		warn("Previous test possible crash reason: " .. crashReason)		
 		warn()
+
+		task.wait(5)
 	end
 end
 
