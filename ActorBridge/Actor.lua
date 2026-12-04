@@ -164,6 +164,8 @@ local function newChannel(id)
 
 	local lastModeConn
 	ev.Event:Connect(function(data, ...)
+		warn("ACTOR INTERNAL GOT", ss.serialize(pack(data, ...)))
+		
 		if data == "SET_MODE" then
 			bridge.SyncedTable = nil
 
