@@ -61,7 +61,7 @@ local function fire(actor, channelCommId, private, ...)
 		local ss = util:SimpleSerializer()
 
 		local HttpService = game:GetService("HttpService")
-		local data = ss.deserialize(...)
+		local data = ss.deserialize((...))
 
 		local args = { }
 		local n = tonumber(data.n) or 0
@@ -191,6 +191,8 @@ return {
 		}, bridgeBase)
 
 		received.Event:Connect(function(data)
+			print("CLIENT INTERNAL GOT", data)
+			
 			local dat = ss.deserialize(data)
 			local message = dat[1]
 
