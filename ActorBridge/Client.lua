@@ -14,7 +14,10 @@ local spawn = task.spawn
 local select = select
 local tick = tick
 
-local http = game:GetService("HttpService")
+local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+
+local ss = util:SimpleSerializer()
 
 local run_on_actor = getfenv().run_on_actor or function() end
 
@@ -103,7 +106,7 @@ local function fire(actor, channelCommId, private, ...)
 
 		local unpackArgs = table.unpack or unpack
 		bridgeChannel.%s:Fire(unpackArgs(args, 1, n))
-]], typeEncode(channelCommId), private and "_" or "___")), http:JSONEncode(packArgs(...)) })
+]], typeEncode(channelCommId), private and "_" or "___")), ss.deserialize(packArgs(...)) })
 	sendStackAppended:Fire()
 end
 
@@ -137,6 +140,7 @@ spawn(function()
 	end
 end)
 
+local http = game:GetService("HttpService")
 local bridgeBase = {
 	Fire = function(self, ...)
 		spawn(fire, self.Actor, self.ID, false, ...)
@@ -220,7 +224,7 @@ local function newBridge(actor)
 	}, bridgeBase)
 
 	received.Event:Connect(function(data)
-		local dat = unpackArgs(http:JSONDecode(data))
+		local dat = unpackArgs(ss.deserialize(data))
 		local message = dat[1]
 
 		if isMessage(message, "invoke") then
