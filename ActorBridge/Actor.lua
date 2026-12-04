@@ -1,3 +1,5 @@
+warn("ok")
+
 local POST_Speed = 1 / 24
 
 local g = _G
@@ -180,6 +182,7 @@ return {
 				local mode, tbl, t = ...
 
 				if mode == "SYNC_TABLE" then
+					tbl = ss.deserialize(tbl)
 					tbl = type(tbl) == "table" and tbl or { }
 
 					local tableKeysCache = { }
