@@ -1,13 +1,28 @@
-warn("ello")
-
 local POST_Speed = 1 / 24
 
 local type = type
 local tostring = tostring
 local format = string.format
 
-local pack = table.pack
-local unpack = table.unpack or unpack
+local _pack = table.pack
+local _unpack = table.unpack or unpack
+local select = select
+
+local function pack(...)
+	local allArgs = select("#", ...)
+	local packed = { }
+	
+	for i = 1, allArgs do
+		packed[i] = select(i, ...)
+	end
+	
+	packed.n = allArgs
+	return packed
+end
+
+local function unpack(t, idx)
+	return _unpack(t, idx or 1, t.n)
+end
 
 local inew = Instance.new
 local typeof = typeof
@@ -15,7 +30,6 @@ local error = error
 local pcall = pcall
 local wait = task.wait or wait
 local spawn = task.spawn
-local select = select
 local tick = tick
 local defer = task.defer
 local tonumber = tonumber
@@ -139,7 +153,7 @@ local bridgeBase = {
 			error(returned[2], 0)
 		end
 
-		return unpack(returned, 2, returned.n)
+		return unpack(returned, 2)
 	end,
 
 	AwaitConnection = function(self)
@@ -203,7 +217,7 @@ return {
 					c.Connected = true
 				]], channelCommId)
 			else
-				onFireEvent:Fire(unpack(dat, 1, dat.n))
+				onFireEvent:Fire(unpack(dat))
 			end
 		end)
 
@@ -217,7 +231,7 @@ return {
 				__ActorBridge = true,
 				type = "invoke2",
 				id = data.id,
-				args = pack(pcall(bridge.OnInvoke, unpack(args, 1, args.n)))
+				args = pack(pcall(bridge.OnInvoke, unpack(args)))
 			})
 		end)
 
