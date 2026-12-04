@@ -1,5 +1,3 @@
-print("hi")
-
 local POST_Speed = 1 / 24
 
 local g = _G
@@ -17,13 +15,30 @@ local get_comm_channel = env.get_comm_channel or function()
 	return Instance.new("BindableEvent")
 end
 
-local unpack = unpack or table.unpack
-local pack = table.pack
+local _pack = table.pack
+local _unpack = table.unpack or unpack
+local select = select
+
+local function pack(...)
+	local allArgs = select("#", ...)
+	local packed = { }
+
+	for i = 1, allArgs do
+		packed[i] = select(i, ...)
+	end
+
+	packed.n = allArgs
+	return packed
+end
+
+local function unpack(t, idx)
+	return _unpack(t, idx or 1, t.n)
+end
+
 local pcall = pcall
 local wait = task.wait
 local type = type
 local spawn = task.spawn
-local select = select
 local tick = tick
 local defer = task.defer
 local tonumber = tonumber
