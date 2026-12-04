@@ -50,7 +50,6 @@ local remove = table.remove
 local http = game:GetService("HttpService")
 local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	print("1 CLIENT SENT", serialized, http:JSONEncode(pack(...)))
 	
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
@@ -64,21 +63,8 @@ local function fire(actor, channelCommId, private, ...)
 
 		local ss = util:SimpleSerializer()
 
-		local HttpService = game:GetService("HttpService")
 		local data = ss.deserialize((...))
-
-		local args = { }
-		local n = tonumber(data.n) or 0
-
-		for i = 1, n do
-		    local item = data.values and data.values[i]
-
-		    if item and item.__ab_nil ~= true then
-		        args[i] = item.value
-		    end
-		end
-
-		bridgeChannel.%s:Fire((unpack or table.unpack)(args, 1, n))
+		bridgeChannel.%s:Fire((unpack or table.unpack)(data, 1, data.n))
 	]], typeEncode(channelCommId), private and "_" or "___")), serialized })
 	sendStackAppended:Fire()
 end
@@ -199,8 +185,6 @@ return {
 		received.Event:Connect(function(data)
 			local dat = ss.deserialize(data)
 			local message = dat[1]
-			
-			print("2 CLIENT INTERNAL GOT", data, http:JSONEncode(dat))
 
 			if isMessage(message, "invoke") then
 				onInvokeEvent:Fire(message)
