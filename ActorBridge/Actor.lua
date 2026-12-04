@@ -24,6 +24,7 @@ local spawn = task.spawn
 local select = select
 local tick = tick
 local defer = task.defer
+local tonumber = tonumber
 
 local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
@@ -195,11 +196,11 @@ return {
 					
 					local tableUpdating = false
 					local tableUpdateCache = { }
-					local function pushUpdates(t)
+					local function pushUpdates()
 						if tableUpdating then return end
 						tableUpdating = true
 
-						bridge:Fire("SETMODE", tableUpdateCache, t)
+						bridge:Fire("SETMODE", tableUpdateCache)
 						tableUpdateCache = { }
 
 						wait()
@@ -213,7 +214,7 @@ return {
 							if s[k] ~= v or type(v) == "table" then
 								t = tick()
 								tableUpdateCache[k] = { v, t }
-								defer(pushUpdates, t)
+								defer(pushUpdates)
 								tbl[k] = v
 								tableKeysCache[k] = t
 							end
@@ -232,12 +233,12 @@ return {
 						end
 					})
 
-					lastModeConn = event.Event:Connect(function(m, c, t)
+					lastModeConn = event.Event:Connect(function(m, c)
 						if m == "SETMODE" then
 							for k, va in c do
 								local v, t = va[1], va[2]
 
-								if (tableKeysCache[k] or 0) < t then
+								if (tonumber(tableKeysCache[k]) or 0) < t then
 									tbl[k] = v
 									tableKeysCache[k] = v ~= nil and t or nil
 								end
