@@ -3,13 +3,13 @@ print("Test will run in a short bit...")
 local testToIgnore
 if isfile("ActorBridge/CrashReason.txt") then
 	local crashReason = readfile("ActorBridge/CrashReason.txt")
-	local cleaned = crashReason:gsub("\n\r\f\t \0")
+	local cleaned = crashReason:gsub("\n\r\f\t \0", "")
 	if cleaned ~= "NONE" then
 		testToIgnore = cleaned
-		
+
 		warn("Previous test possible crash reason: " .. crashReason)		
 		warn()
-		
+
 		task.wait(5)
 	end
 end
@@ -57,13 +57,13 @@ print()
 
 local function runTest(name, client, actor)
 	writefile("ActorBridge/CrashReason.txt", name)
-	
+
 	if name:gsub(" ", "") == testToIgnore then
 		log(name, "Client", false, "Test skipped because it caused a crash last time")
 		log(name, "Actor", false, "Test skipped because it caused a crash last time")
 		return false
 	end
-	
+
 	local newBridge = bridge.new(newActor)
 	local marker = "ActorBridge/Test_" .. tostring(newBridge.ID)
 	local clientDone, actorDone = false, false
@@ -217,6 +217,7 @@ local tests = {
 
 			for i = 1, 100 do
 				bridge:Fire(i, i * 2)
+				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -239,6 +240,7 @@ local tests = {
 
 			for i = 1, 100 do
 				bridge:Fire(i, i * 2)
+				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -364,11 +366,11 @@ local tests = {
 	{
 		"Invoke Error Propagation",
 		function(bridge)
-			bridge:AwaitConnection()
-
 			bridge.OnInvoke = function()
 				error("Expected Invoke Error")
 			end
+			
+			bridge:AwaitConnection()
 
 			local success, result = pcall(function()
 				bridge:Invoke()
@@ -398,7 +400,7 @@ local tests = {
 			bridge:AwaitConnection()
 
 			bridge.OnInvoke = function(id)
-				task.wait(math.random() * 0.1)
+				task.wait(math.random() * 0.5)
 				return id, id * 2
 			end
 
@@ -417,6 +419,8 @@ local tests = {
 
 					completed = completed + 1
 				end)
+				
+				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -433,7 +437,7 @@ local tests = {
 			bridge:AwaitConnection()
 
 			bridge.OnInvoke = function(id)
-				task.wait(math.random() * 0.1)
+				task.wait(math.random() * 0.5)
 				return id, id * 2
 			end
 
@@ -452,6 +456,8 @@ local tests = {
 
 					completed = completed + 1
 				end)
+				
+				task.wait(0.05)
 			end
 
 			local start = os.clock()
@@ -468,8 +474,6 @@ local tests = {
 	{
 		"Nil Argument Preservation",
 		function(bridge)
-			bridge:AwaitConnection()
-
 			bridge.OnInvoke = function(...)
 				local args = table.pack(...)
 				assert(args.n == 5)
@@ -480,6 +484,8 @@ local tests = {
 				assert(args[5] == "E")
 				return "OK"
 			end
+			
+			bridge:AwaitConnection()
 
 			assert(bridge:Invoke("A", nil, "C", nil, "E") == "OK")
 			return true
