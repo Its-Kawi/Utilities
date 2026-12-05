@@ -51,11 +51,11 @@ local repo = GITHUB .. "Utilities/refs/heads/main/ActorBridge/"
 local context1, context2
 
 spawn(function()
-	context1 = loadstring((util:HttpGet(repo .. "Client.lua", nil, true)))()
+	context1 = loadstring((util:HttpGet(repo .. "Client.lua", nil, true)))() or { }
 end)
 
 spawn(function()
-	context2 = loadstring((util:HttpGet(repo .. "Actor.lua", nil, true)))()
+	context2 = loadstring((util:HttpGet(repo .. "Actor.lua", nil, true)))() or { }
 end)
 
 while not context1 or not context2 do wait() end
