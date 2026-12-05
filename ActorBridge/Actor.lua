@@ -1,5 +1,3 @@
-print("bruh :|")
-
 local env = getfenv()
 local is_parallel = (env.is_parallel or function()
 	return true
