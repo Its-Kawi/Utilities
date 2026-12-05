@@ -1,3 +1,5 @@
+local POST_Speed = 1 / 24
+
 local env = getfenv()
 local is_parallel = (env.is_parallel or function()
 	return false
@@ -6,8 +8,6 @@ end)
 if is_parallel() then
 	return { }
 end
-
-local POST_Speed = 1 / 24
 
 local type = type
 local tostring = tostring
@@ -328,7 +328,7 @@ return {
 			bridge:Fire("SETMODE", tableUpdateCache, t)
 			tableUpdateCache = { }
 
-			wait()
+			wait(POST_Speed)
 			tableUpdating = false
 		end
 
