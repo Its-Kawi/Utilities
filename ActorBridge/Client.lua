@@ -48,7 +48,6 @@ local function unpack(t, idx)
 	return _unpack(out, 1, count - startIdx + 1)
 end
 
-local inew = Instance.new
 local typeof = typeof
 local error = error
 local pcall = pcall
@@ -62,6 +61,7 @@ local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 
 local ss = util:SimpleSerializer()
+local eventLib = util:Event()
 
 local run_on_actor = getfenv().run_on_actor or function() end
 
@@ -83,7 +83,7 @@ local function typeEncode(value)
 	return format("%q", tostring(value))
 end
 
-local sendStackAppended = inew("BindableEvent")
+local sendStackAppended = eventLib.new()
 local sendStack = { }
 local lastSent = tick()
 local insert = table.insert
@@ -95,10 +95,13 @@ local function fire(actor, channelCommId, private, ...)
 
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
-		if not actorBridge then return end
+		if not actorBridge then return warn("Actor Bridge doesn't exist on Actor's side!") end
 
 		local bridgeChannel = actorBridge[%s]
-		if not bridgeChannel then return end
+		if not bridgeChannel then return warn("Bridge channel not found!") end
+		
+		local hidden = actorBridge[bridgeChannel]
+		if not hidden then return warn("Hidden bridge channel not found!") end
 		
 		local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 		local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
@@ -114,8 +117,9 @@ local function fire(actor, channelCommId, private, ...)
 				out[i] = v
 			end
 		end
-		bridgeChannel.%s:Fire((unpack or table.unpack)(out, 1, count))
-	]], typeEncode(channelCommId), private and "_" or "___")), serialized })
+		
+		hidden.%s:Fire((unpack or table.unpack)(out, 1, count))
+	]], typeEncode(channelCommId), private and "OnInvokeEvent" or "Event")), serialized })
 	sendStackAppended:Fire()
 end
 
@@ -130,7 +134,7 @@ local function trySend(row)
 	return true
 end
 
-sendStackAppended.Event:Connect(function()
+sendStackAppended:Connect(function()
 	local first = sendStack[1]
 	if not first then return end
 
@@ -152,6 +156,8 @@ spawn(function()
 	end
 end)
 
+local hiddenElements = { }
+
 local bridgeBase = {
 	Fire = function(self, ...)
 		spawn(fire, self.Actor, self.ID, false, ...)
@@ -163,7 +169,7 @@ local bridgeBase = {
 		local id = http:GenerateGUID(false)
 		local returned
 
-		local conn; conn = self._.Event:Connect(function(data)
+		local conn; conn = hiddenElements[self].OnInvokeEvent:Connect(function(data)
 			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
@@ -220,8 +226,8 @@ return {
 
 		local channelCommId, received = create_comm_channel()
 
-		local onFireEvent = inew("BindableEvent")
-		local onInvokeEvent = inew("BindableEvent")
+		local onFireEvent = eventLib.new()
+		local onInvokeEvent = eventLib.new()
 
 		local bridge = setmetatable({
 			ID = channelCommId,
@@ -229,12 +235,12 @@ return {
 			Event = onFireEvent,
 			Actor = actor,
 
-			_ = onInvokeEvent,
-
 			OnInvoke = function() end,
 
 			Connected = false
 		}, bridgeBase)
+		
+		hiddenElements[bridge] = { OnInvokeEvent = onInvokeEvent }
 
 		received.Event:Connect(function(data)
 			local dat = ss.deserialize(data)
@@ -257,7 +263,7 @@ return {
 			end
 		end)
 
-		onInvokeEvent.Event:Connect(function(data)
+		onInvokeEvent:Connect(function(data)
 			if not isMessage(data, "invoke") then
 				return
 			end
@@ -277,6 +283,7 @@ return {
 				local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 				local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 				util:SimpleSerializer()
+				util:Event()
 			]])
 		end
 
@@ -316,7 +323,7 @@ return {
 			tableUpdating = false
 		end
 
-		bridge.Event.Event:Connect(function(m, c, t)
+		bridge.Event:Connect(function(m, c, t)
 			if m == "SETMODE" then
 				for k, v in c do
 					v = v[1]
