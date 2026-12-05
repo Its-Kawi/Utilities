@@ -8,7 +8,6 @@ if not handle then
 	g._ActorBridge = handle
 end
 
-local inew = Instance.new
 local env = getfenv()
 
 local get_comm_channel = env.get_comm_channel or function()
@@ -71,16 +70,20 @@ local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 
 local ss = util:SimpleSerializer()
+local eventLib = util:Event()
 
 local function isMessage(data, messageType)
 	return type(data) == "table" and data.__ActorBridge == true and (messageType == nil or data.type == messageType)
 end
 
-local sendStackAppended = inew("BindableEvent")
+local sendStackAppended = eventLib.new()
 local sendStack = { }
 local lastSent = tick()
 local insert = table.insert
 local remove = table.remove
+
+local hiddenElements = { }
+handle._Hidden = hiddenElements
 
 local http = game:GetService("HttpService")
 local function send(self, ...)
@@ -96,11 +99,11 @@ local function trySend(row)
 	end
 
 	lastSent = current
-	row[1].__:Fire(row[2])
+	hiddenElements[row[1]].ChannelCommunication:Fire(row[2])
 	return true
 end
 
-sendStackAppended.Event:Connect(function()
+sendStackAppended:Connect(function()
 	local first = sendStack[1]
 	if not first then return end
 
@@ -133,7 +136,7 @@ local bridgeBase = {
 		local id = http:GenerateGUID(false)
 		local returned
 
-		local conn; conn = self._.Event:Connect(function(data)
+		local conn; conn = hiddenElements[self].OnInvokeEvent:Connect(function(data)
 			if isMessage(data, "invoke2") and data.id == id then
 				returned = data.args
 				conn:Disconnect()
@@ -197,18 +200,13 @@ return {
 
 		local channelComm = get_comm_channel(id)
 
-		local ev = inew("BindableEvent")
-		local event = inew("BindableEvent")
-		local invokeEvent = inew("BindableEvent")
+		local ev = eventLib.new()
+		local event = eventLib.new()
+		local invokeEvent = eventLib.new()
 
 		local bridge = setmetatable({
 			ID = id,
-
 			Event = event,
-
-			_ = invokeEvent,
-			__ = channelComm,
-			___ = ev,
 
 			OnInvoke = function() end,
 
@@ -216,9 +214,10 @@ return {
 		}, bridgeBase)
 
 		handle[id] = bridge
+		hiddenElements[bridge] = { ChannelCommunication = channelComm, OnInvokeEvent = invokeEvent, Event = ev }
 
 		local lastModeConn
-		ev.Event:Connect(function(...)
+		ev:Connect(function(...)
 			if ... == "SET_MODE" then
 				bridge.SyncedTable = nil
 
@@ -277,7 +276,7 @@ return {
 						end
 					})
 
-					lastModeConn = event.Event:Connect(function(m, c, t)
+					lastModeConn = event:Connect(function(m, c, t)
 						if m == "SETMODE" then
 							for k, v in c do
 								v = v[1]
@@ -303,7 +302,7 @@ return {
 			end
 		end)
 
-		invokeEvent.Event:Connect(function(data)
+		invokeEvent:Connect(function(data)
 			if not isMessage(data, "invoke") then
 				return
 			end
