@@ -19,20 +19,44 @@ local _pack = table.pack
 local _unpack = table.unpack or unpack
 local select = select
 
+local NIL_MARKER = { __ActorBridgeNil = true }
+
+local function isNilMarker(v)
+	return type(v) == "table" and v.__ActorBridgeNil == true
+end
+
 local function pack(...)
 	local allArgs = select("#", ...)
 	local packed = { }
 
 	for i = 1, allArgs do
-		packed[i] = select(i, ...)
+		local v = select(i, ...)
+		if v == nil then
+			packed[i] = NIL_MARKER
+		else
+			packed[i] = v
+		end
 	end
 
-	packed.n = allArgs
 	return packed
 end
 
 local function unpack(t, idx)
-	return _unpack(t, idx or 1, t.n)
+	local startIdx = idx or 1
+	local count = t.n or #t
+	if startIdx > count then
+		return
+	end
+
+	local out = { }
+	for i = startIdx, count do
+		local v = t[i]
+		if not isNilMarker(v) then
+			out[i - startIdx + 1] = v
+		end
+	end
+
+	return _unpack(out, 1, count - startIdx + 1)
 end
 
 local pcall = pcall
@@ -70,7 +94,7 @@ local function trySend(row)
 	if current - lastSent < POST_Speed then
 		return false
 	end
-	
+
 	lastSent = current
 	row[1].__:Fire(row[2])
 	return true
@@ -128,7 +152,11 @@ local bridgeBase = {
 		end
 
 		if not returned[1] then
-			error(returned[2], 0)
+			local err = returned[2]
+			if isNilMarker(err) then
+				err = nil
+			end
+			error(err, 0)
 		end
 
 		return unpack(returned, 2)
@@ -160,7 +188,7 @@ return {
 		if type(id) ~= "string" and type(id) ~= "number" then
 			error("Attempt to use ActorBridge with invalid ID type (string or number expected)", 0)
 		end
-		
+
 		local existing = handle[id]
 
 		if existing then
@@ -209,7 +237,7 @@ return {
 					for i, v in tbl do
 						tableKeysCache[i] = t
 					end
-					
+
 					local tableUpdating = false
 					local tableUpdateCache = { }
 					local function pushUpdates(t)
