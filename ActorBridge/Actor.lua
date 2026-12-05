@@ -6,7 +6,7 @@ local is_parallel = (env.is_parallel or function()
 end)
 
 if not is_parallel() then
-	return
+	return { }
 end
 
 local POST_Speed = 1 / 24
