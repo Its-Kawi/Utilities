@@ -1,3 +1,14 @@
+warn("bleh :p")
+
+local env = getfenv()
+local is_parallel = (env.is_parallel or function()
+	return false
+end)
+
+if is_parallel() then
+	return
+end
+
 local POST_Speed = 1 / 24
 
 local type = type
@@ -63,10 +74,10 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 local ss = util:SimpleSerializer()
 local eventLib = util:Event()
 
-local run_on_actor = getfenv().run_on_actor or function() end
+local run_on_actor = env.run_on_actor or function() end
 
 local comm_ids = 0
-local create_comm_channel = getfenv().create_comm_channel or function()
+local create_comm_channel = env.create_comm_channel or function()
 	comm_ids += 1
 	return comm_ids, Instance.new("BindableEvent")
 end
