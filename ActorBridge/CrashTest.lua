@@ -218,7 +218,7 @@ local tests = {
 		end,
 		[[
 			local received = false
-			bridge.Event.Event:Connect(function(a, b, c, d)
+			bridge.Event:Connect(function(a, b, c, d)
 				assert(a == "Hello")
 				assert(b == 123)
 				assert(c == true)
@@ -242,7 +242,7 @@ local tests = {
 		function(bridge)
 			local received = false
 
-			bridge.Event.Event:Connect(function(a, b, c, d)
+			bridge.Event:Connect(function(a, b, c, d)
 				assert(a == "Hello")
 				assert(b == 456)
 				assert(c == false)
@@ -271,7 +271,7 @@ local tests = {
 		function(bridge)
 			local received = 0
 
-			bridge.Event.Event:Connect(function(id, value)
+			bridge.Event:Connect(function(id, value)
 				assert(value == id * 2)
 				received = received + 1
 			end)
@@ -295,7 +295,7 @@ local tests = {
 
 			local received = 0
 
-			bridge.Event.Event:Connect(function(id, value)
+			bridge.Event:Connect(function(id, value)
 				assert(value == id * 2)
 				received = received + 1
 			end)
@@ -319,7 +319,7 @@ local tests = {
 		function(bridge)
 			local ready = false
 
-			bridge.Event.Event:Connect(function(message)
+			bridge.Event:Connect(function(message)
 				if message == "__READY" then
 					ready = true
 				end
@@ -347,7 +347,7 @@ local tests = {
 		[[
 			local acknowledged = false
 
-			bridge.Event.Event:Connect(function(message)
+			bridge.Event:Connect(function(message)
 				if message == "__ACK" then
 					acknowledged = true
 				end
@@ -375,7 +375,7 @@ local tests = {
 		function(bridge)
 			local ready = false
 
-			bridge.Event.Event:Connect(function(message)
+			bridge.Event:Connect(function(message)
 				if message == "__READY" then
 					ready = true
 				end
@@ -400,7 +400,7 @@ local tests = {
 		[[
 			local acknowledged = false
 
-			bridge.Event.Event:Connect(function(message)
+			bridge.Event:Connect(function(message)
 				if message == "__ACK" then
 					acknowledged = true
 				end
@@ -766,7 +766,7 @@ local tests = {
 			local data = string.rep("ActorBridge_Test", 10000)
 			local received = false
 
-			bridge.Event.Event:Connect(function(value)
+			bridge.Event:Connect(function(value)
 				assert(value == data)
 				received = true
 			end)
