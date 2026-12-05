@@ -8,20 +8,44 @@ local _pack = table.pack
 local _unpack = table.unpack or unpack
 local select = select
 
+local NIL_MARKER = { __ActorBridgeNil = true }
+
+local function isNilMarker(v)
+	return type(v) == "table" and v.__ActorBridgeNil == true
+end
+
 local function pack(...)
 	local allArgs = select("#", ...)
 	local packed = { }
-	
+
 	for i = 1, allArgs do
-		packed[i] = select(i, ...)
+		local v = select(i, ...)
+		if v == nil then
+			packed[i] = NIL_MARKER
+		else
+			packed[i] = v
+		end
 	end
-	
-	packed.n = allArgs
+
 	return packed
 end
 
 local function unpack(t, idx)
-	return _unpack(t, idx or 1, t.n)
+	local startIdx = idx or 1
+	local count = t.n or #t
+	if startIdx > count then
+		return
+	end
+
+	local out = { }
+	for i = startIdx, count do
+		local v = t[i]
+		if not isNilMarker(v) then
+			out[i - startIdx + 1] = v
+		end
+	end
+
+	return _unpack(out, 1, count - startIdx + 1)
 end
 
 local inew = Instance.new
@@ -68,7 +92,7 @@ local remove = table.remove
 local http = game:GetService("HttpService")
 local function fire(actor, channelCommId, private, ...)
 	local serialized = ss.serialize(pack(...))
-	
+
 	insert(sendStack, { actor, (format([[
 		local actorBridge = _G._ActorBridge
 		if not actorBridge then return end
@@ -82,7 +106,15 @@ local function fire(actor, channelCommId, private, ...)
 		local ss = util:SimpleSerializer()
 
 		local data = ss.deserialize((...))
-		bridgeChannel.%s:Fire((unpack or table.unpack)(data, 1, data.n))
+		local count = data.n or #data
+		local out = { }
+		for i = 1, count do
+			local v = data[i]
+			if type(v) ~= "table" or v.__ActorBridgeNil ~= true then
+				out[i] = v
+			end
+		end
+		bridgeChannel.%s:Fire((unpack or table.unpack)(out, 1, count))
 	]], typeEncode(channelCommId), private and "_" or "___")), serialized })
 	sendStackAppended:Fire()
 end
@@ -92,7 +124,7 @@ local function trySend(row)
 	if current - lastSent < POST_Speed then
 		return false
 	end
-	
+
 	lastSent = current
 	run_on_actor(unpack(row))
 	return true
@@ -150,7 +182,11 @@ local bridgeBase = {
 		end
 
 		if not returned[1] then
-			error(returned[2], 0)
+			local err = returned[2]
+			if isNilMarker(err) then
+				err = nil
+			end
+			error(err, 0)
 		end
 
 		return unpack(returned, 2)
@@ -266,16 +302,16 @@ return {
 		for i, v in tbl do
 			tableKeysCache[i] = t
 		end
-		
+
 		local tableUpdating = false
 		local tableUpdateCache = { }
 		local function pushUpdates(t)
 			if tableUpdating then return end
 			tableUpdating = true
-			
+
 			bridge:Fire("SETMODE", tableUpdateCache, t)
 			tableUpdateCache = { }
-			
+
 			wait()
 			tableUpdating = false
 		end
@@ -284,7 +320,7 @@ return {
 			if m == "SETMODE" then
 				for k, v in c do
 					v = v[1]
-					
+
 					if (tonumber(tableKeysCache[k]) or 0) < t then
 						tbl[k] = v
 						tableKeysCache[k] = v ~= nil and t or nil
