@@ -1,5 +1,3 @@
-warn("bleh :p")
-
 local env = getfenv()
 local is_parallel = (env.is_parallel or function()
 	return false
@@ -111,7 +109,7 @@ local function fire(actor, channelCommId, private, ...)
 		local bridgeChannel = actorBridge[%s]
 		if not bridgeChannel then return warn("Bridge channel not found!") end
 		
-		local hidden = actorBridge[bridgeChannel]
+		local hidden = actorBridge._Hidden[bridgeChannel]
 		if not hidden then return warn("Hidden bridge channel not found!") end
 		
 		local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
