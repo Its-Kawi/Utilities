@@ -1,3 +1,14 @@
+print("bruh :|")
+
+local env = getfenv()
+local is_parallel = (env.is_parallel or function()
+	return true
+end)
+
+if not is_parallel() then
+	return
+end
+
 local POST_Speed = 1 / 24
 
 local g = _G
@@ -7,8 +18,6 @@ if not handle then
 	handle = { }
 	g._ActorBridge = handle
 end
-
-local env = getfenv()
 
 local get_comm_channel = env.get_comm_channel or function()
 	return Instance.new("BindableEvent")
