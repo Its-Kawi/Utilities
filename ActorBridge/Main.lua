@@ -1,4 +1,5 @@
-local global = getfenv().getgenv and getfenv().getgenv() or _G
+local env = getfenv()
+local global = env.getgenv and env.getgenv() or _G
 local key = "ActorBridgeLib"
 
 if global[key] then
@@ -71,4 +72,15 @@ lib.new = function(a)
 end
 
 lib.newSyncedTable = context1.newSyncedTable
+
+spawn(function()
+	local makefolder, writefile = env.makefolder, env.writefile
+	if not makefolder or not writefile then return end
+	
+	makefolder("ActorBridge")
+	makefolder("ActorBridge/Client")
+	makefolder("ActorBridge/Actor")
+	writefile("ActorBridge/READ ME.txt", "This folder primarily being used for travelling data between some contexts with maximal executor support.\nDeleting that folder or any other folder might cause for severe issues to happen")
+end)
+
 return lib
