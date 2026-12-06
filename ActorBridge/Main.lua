@@ -9,37 +9,37 @@ local wait = task.wait
 
 local lib
 local function awaitSelf(n)
-    local self
-    local d = false
+	local self
+	local d = false
 
-    local fc; fc = function(...)
-        if not self then
-            self = lib[n]
-            if self ~= fc then
-                d = true
-            end
-        end
+	local fc; fc = function(...)
+		if not self then
+			self = lib[n]
+			if self ~= fc then
+				d = true
+			end
+		end
 
-        if d then
-            return self(...)
-        else
-            while wait() do
-                local new = lib[n]
-                if new ~= self then
-                    d = true
-                    self = new
-                    return self(...)
-                end
-            end
-        end
-    end
+		if d then
+			return self(...)
+		else
+			while wait() do
+				local new = lib[n]
+				if new ~= self then
+					d = true
+					self = new
+					return self(...)
+				end
+			end
+		end
+	end
 
-    return fc
+	return fc
 end
 
 lib = {
-    new = awaitSelf("new"),
-    newSyncedTable = awaitSelf("newSyncedTable")
+	new = awaitSelf("new"),
+	newSyncedTable = awaitSelf("newSyncedTable")
 }
 
 global[key] = lib
@@ -51,25 +51,24 @@ local repo = GITHUB .. "Utilities/refs/heads/main/ActorBridge/"
 local context1, context2
 
 spawn(function()
-	context1 = loadstring((util:HttpGet(repo .. "Client.lua", nil, true)))() or { }
+	context1 = global._ACTORBRIDGE_client or loadstring((util:HttpGet(repo .. "Client.lua", nil, true)))()
 end)
 
 spawn(function()
-	context2 = loadstring((util:HttpGet(repo .. "Actor.lua", nil, true)))() or { }
+	context2 = global._ACTORBRIDGE_actor or loadstring((util:HttpGet(repo .. "Actor.lua", nil, true)))()
 end)
 
 while not context1 or not context2 do wait() end
 
 local typeof = typeof
 lib.new = function(a)
-    local t = typeof(a)
-    if t == "string" or t == "number" then
-        return context2.new(a)
-    else
-        return context1.new(a)
-    end
+	local t = typeof(a)
+	if t == "string" or t == "number" then
+		return context2.new(a)
+	else
+		return context1.new(a)
+	end
 end
 
 lib.newSyncedTable = context1.newSyncedTable
-
 return lib
