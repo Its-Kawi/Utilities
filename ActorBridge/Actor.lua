@@ -1,39 +1,157 @@
-local POST_Speed = 1 / 24
+local POST_Speed = 1 / 10
+local POLL_Speed = 1 / 10
+local MAX_FRAME_SIZE = 99999999
+local FILE_STALE_TIME = 30
 
 local env = getfenv()
 local is_parallel = (env.is_parallel or function()
 	return true
 end)
 
-if not is_parallel() then
-	return { }
+local global = env.getgenv and env.getgenv() or _G
+local key = "_ACTORBRIDGE_actor"
+
+if type(global[key]) == "table" then
+	return global[key]
+end
+
+global[key] = nil
+
+local makefolder, writefile, readfile, delfile, delfolder, listfiles, isfile, isfolder = env.makefolder, env.writefile, env.readfile, env.delfile or env.deletefile, env.delfolder or env.deletefolder or env.removefolder, env.listfiles, env.isfile, env.isfolder
+if not makefolder or not writefile or not readfile or not delfile or not delfolder or not listfiles or not isfile or not isfolder or not is_parallel() then
+	global[key] = { }
+	return global[key]
+end
+
+local pcall = pcall
+local spawn = task.spawn
+local wait = task.wait or wait
+local defer = task.defer
+local tick = tick
+local tonumber = tonumber
+local tostring = tostring
+local type = type
+local typeof = typeof
+local floor = math.floor
+local max = math.max
+local select = select
+local error = error
+local next = next
+local _unpack = table.unpack or unpack
+local sort = table.sort
+local insert = table.insert
+
+local function quickSafeCall(fn, ...)
+	spawn(pcall, fn, ...)
+end
+
+local function safeCall(fn, ...)
+	while true do
+		local res = { pcall(fn, ...) }
+		if res[1] then
+			return _unpack(res, 2, #res)
+		end
+
+		wait()
+	end
+end
+
+local function rquickSafeCall(fn, ...)
+	spawn(safeCall, fn, ...)
+end
+
+local function ensureFolder(path)
+	while not isfolder(path) do
+		pcall(makefolder, path)
+
+		if not isfolder(path) then
+			wait()
+		end
+	end
+end
+
+local f = "ActorBridge/Actor"
+local f2 = "ActorBridge/Client"
+
+ensureFolder("ActorBridge")
+ensureFolder(f)
+ensureFolder(f2)
+
+local k = "/" .. ((game.JobId:gsub("-", "") .. game.PlaceId):reverse():sub(8, 24):reverse())
+f ..= k
+f2 ..= k
+
+ensureFolder(f)
+ensureFolder(f2)
+
+local recurviseDelete; function recurviseDelete(name)
+	if isfolder(name) then
+		for _, v in listfiles(name) do
+			recurviseDelete(v)
+		end
+
+		quickSafeCall(delfolder, name)
+	elseif isfile(name) then
+		quickSafeCall(delfile, name)
+	end
+end
+
+local function updateAge()
+	local age = tostring(tick())
+	safeCall(writefile, f .. "/Age", age)
+	rquickSafeCall(writefile, f2 .. "/Age", age)
+end
+
+updateAge()
+
+for i, v in listfiles("ActorBridge/Actor") do
+	v = (v:gsub("\\", "/"))
+	if isfolder(v) then
+		if isfile(v .. "/Age") then
+			local num = tonumber(safeCall(readfile, v .. "/Age"))
+			if not num or tick() - num > FILE_STALE_TIME and v ~= f then
+				recurviseDelete(v)
+			end
+		elseif v ~= f then
+			recurviseDelete(v)
+		end
+	else
+		recurviseDelete(v)
+	end
+end
+
+spawn(function()
+	while wait(10) do
+		updateAge()
+	end
+end)
+
+local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+
+local ss = util:SimpleSerializer()
+local eventLib = util:Event()
+
+if type(global[key]) == "table" then
+	return global[key]
 end
 
 local g = _G
 local handle = g._ActorBridge
-
 if not handle then
 	handle = { }
 	g._ActorBridge = handle
 end
 
-local get_comm_channel = env.get_comm_channel or function()
-	return Instance.new("BindableEvent")
-end
-
-local _pack = table.pack
-local _unpack = table.unpack or unpack
-local select = select
-
 local NIL_MARKER = { __ActorBridgeNil = true }
 
 local function isNilMarker(v)
-	return type(v) == "table" and v.__ActorBridgeNil == true
+	return v == NIL_MARKER or type(v) == "table" and v.__ActorBridgeNil == true
 end
 
 local function pack(...)
 	local allArgs = select("#", ...)
-	local packed = { }
+	local packed = { n = allArgs }
 
 	for i = 1, allArgs do
 		local v = select(i, ...)
@@ -65,76 +183,137 @@ local function unpack(t, idx)
 	return _unpack(out, 1, count - startIdx + 1)
 end
 
-local pcall = pcall
-local wait = task.wait
-local type = type
-local spawn = task.spawn
-local tick = tick
-local defer = task.defer
-local tonumber = tonumber
-
-local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
-local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
-
-local ss = util:SimpleSerializer()
-local eventLib = util:Event()
-
 local function isMessage(data, messageType)
 	return type(data) == "table" and data.__ActorBridge == true and (messageType == nil or data.type == messageType)
 end
 
-local sendStackAppended = eventLib.new()
-local sendStack = { }
-local lastSent = tick()
-local insert = table.insert
-local remove = table.remove
-
-local hiddenElements = { }
-handle._Hidden = hiddenElements
-
 local http = game:GetService("HttpService")
+local function generateKey()
+	return (http:GenerateGUID(false):gsub("-", "")):lower()
+end
+
+local messageEvent = eventLib.new()
+
+local outgoing = { }
+local outgoingCount = 0
+local flushRunning = false
+local batchSequence = 0
+
+local function flushOutgoing()
+	wait(POST_Speed)
+
+	while outgoingCount > 0 do
+		local messages = outgoing
+		local count = outgoingCount
+		outgoing = { }
+		outgoingCount = 0
+
+		local serialized = ss.serialize({ n = count, messages = messages })
+		if #serialized <= MAX_FRAME_SIZE then
+			batchSequence += 1
+			safeCall(writefile, f2 .. "/" .. ("%020d_%08d_%s.msg"):format(floor(tick() * 1000), batchSequence, generateKey()), ("%08d"):format(#serialized) .. serialized)
+		else
+				warn("ActorBridge [ACTOR]: outgoing batch exceeds the 8-byte frame length limit")
+			end
+
+		if outgoingCount > 0 then
+			wait(POST_Speed)
+		end
+	end
+
+	flushRunning = false
+	if outgoingCount > 0 and not flushRunning then
+		flushRunning = true
+		spawn(flushOutgoing)
+	end
+end
+
 local function send(self, ...)
-	local serialized = ss.serialize(pack(...))
-	insert(sendStack, { self, serialized })
-	sendStackAppended:Fire()
+	outgoingCount += 1
+	outgoing[outgoingCount] = { tick(), self.ID, pack(...) }
+
+	if not flushRunning then
+		flushRunning = true
+		spawn(flushOutgoing)
+	end
 end
 
-local function trySend(row)
-	local current = tick()
-	if current - lastSent < POST_Speed then
-		return false
+local function decodeFrame(frame: string)
+	if type(frame) ~= "string" or #frame < 8 then
+		return nil
 	end
 
-	lastSent = current
-	hiddenElements[row[1]].ChannelCommunication:Fire(row[2])
-	return true
+	local header = frame:sub(1, 8)
+	if not header:match("^%d%d%d%d%d%d%d%d$") then
+		return nil
+	end
+
+	local length = tonumber(header)
+	if not length or length < 1 or length > MAX_FRAME_SIZE or #frame < 8 + length then
+		return nil
+	end
+
+	return frame:sub(9, 8 + length)
 end
 
-sendStackAppended:Connect(function()
-	local first = sendStack[1]
-	if not first then return end
-
-	if trySend(first) then
-		remove(sendStack, 1)
+local function receiveBatch(batch)
+	if type(batch) ~= "table" or type(batch.messages) ~= "table" then
+		return
 	end
-end)
 
+	local messages = batch.messages
+	local count = tonumber(batch.n) or #messages
+
+	for i = 1, count do
+		local message = messages[i]
+		if type(message) == "table" and type(message[1]) == "number" and (type(message[2]) == "number" or type(message[2]) == "string") and type(message[3]) == "table" and tick() - message[1] < FILE_STALE_TIME then
+			messageEvent:Fire(message[2], message[3])
+		end
+	end
+end
+
+local incompleteSince = { }
 spawn(function()
-	while wait(POST_Speed / 2.1) do
-		if #sendStack > 0 then
-			local first = sendStack[1]
-			if not first then return end
+	while wait(POLL_Speed) do
+		local messageFiles = { }
+		
+		ensureFolder(f)
+		for i, v in listfiles(f) do
+			v = (v:gsub("\\", "/"))
+			if v:sub(-4) == ".msg" then
+				insert(messageFiles, v)
+			end
+		end
 
-			if trySend(first) then
-				remove(sendStack, 1)
+		sort(messageFiles)
+
+		for i, v in messageFiles do
+			local content = decodeFrame(safeCall(readfile, v))
+			if content then
+				incompleteSince[v] = nil
+				local ok, decoded = pcall(ss.deserialize, content)
+				delfile(v)
+
+				if ok then
+					receiveBatch(decoded)
+				end
+			else
+				local firstSeen = incompleteSince[v] or tick()
+				incompleteSince[v] = firstSeen
+
+				if tick() - firstSeen > FILE_STALE_TIME then
+					quickSafeCall(delfile, v)
+					incompleteSince[v] = nil
+				end
 			end
 		end
 	end
 end)
 
+local hiddenElements = { }
 local bridgeBase = {
 	Fire = function(self, ...)
-		spawn(send, self, ...)
+		send(self, ...)
 	end,
 
 	Invoke = function(self, ...)
@@ -150,22 +329,20 @@ local bridgeBase = {
 			end
 		end)
 
-		self:Fire({
+		send(self, {
 			__ActorBridge = true,
 			type = "invoke",
 			id = id,
 			args = pack(...)
 		})
 
-		while returned == nil do
-			wait()
-		end
-
+		while returned == nil do wait() end
 		if not returned[1] then
 			local err = returned[2]
 			if isNilMarker(err) then
 				err = nil
 			end
+			
 			error(err, 0)
 		end
 
@@ -173,39 +350,30 @@ local bridgeBase = {
 	end,
 
 	AwaitConnection = function(self)
-		while not self.Connected do
-			wait()
-		end
-
+		while not self.Connected do wait() end
 		return self
 	end,
 
 	AwaitSyncedTable = function(self)
 		self:AwaitConnection()
-
-		while not self.SyncedTable do
-			wait()
-		end
-
+		
+		while not self.SyncedTable do wait() end
 		return self.SyncedTable
 	end
 }
 
 bridgeBase = { __index = bridgeBase }
 
-return {
+local lib = {
 	new = function(id)
 		if type(id) ~= "string" and type(id) ~= "number" then
 			error("Attempt to use ActorBridge with invalid ID type (string or number expected)", 0)
 		end
 
 		local existing = handle[id]
-
 		if existing then
 			return existing
 		end
-
-		local channelComm = get_comm_channel(id)
 
 		local ev = eventLib.new()
 		local event = eventLib.new()
@@ -214,18 +382,25 @@ return {
 		local bridge = setmetatable({
 			ID = id,
 			Event = event,
-
 			OnInvoke = function() end,
-
 			Connected = false
 		}, bridgeBase)
 
 		handle[id] = bridge
-		hiddenElements[bridge] = { ChannelCommunication = channelComm, OnInvokeEvent = invokeEvent, Event = ev }
+		hiddenElements[bridge] = { OnInvokeEvent = invokeEvent }
 
 		local lastModeConn
+
+		messageEvent:Connect(function(ID, args)
+			if ID == id then
+				ev:Fire(unpack(args))
+			end
+		end)
+
 		ev:Connect(function(...)
-			if ... == "SET_MODE" then
+			local message = ...
+			if message == "SET_MODE" then
+				local _, mode, serializedTable, initialVersion = ...
 				bridge.SyncedTable = nil
 
 				if lastModeConn then
@@ -233,40 +408,98 @@ return {
 					lastModeConn = nil
 				end
 
-				local _, mode, tbl, t = ...
-
 				if mode == "SYNC_TABLE" then
-					tbl = ss.deserialize(tbl)
-					tbl = type(tbl) == "table" and tbl or { }
+					local ok, decoded = pcall(ss.deserialize, serializedTable)
+					local tbl = ok and type(decoded) == "table" and decoded or { }
+					if type(initialVersion) ~= "table" then
+						initialVersion = { 0, 1 }
+					end
 
+					local logicalClock = tonumber(initialVersion[1]) or 0
+					local SIDE_ID = 2
 					local tableKeysCache = { }
-					for i, v in tbl do
-						tableKeysCache[i] = t
+
+					for k in tbl do
+						tableKeysCache[k] = initialVersion
+					end
+
+					local function isNewer(version, previous)
+						if type(version) ~= "table" or type(version[1]) ~= "number" or type(version[2]) ~= "number" then
+							return false
+						end
+
+						if not previous then
+							return true
+						end
+
+						if version[1] ~= previous[1] then
+							return version[1] > previous[1]
+						end
+
+						return version[2] > previous[2]
 					end
 
 					local tableUpdating = false
 					local tableUpdateCache = { }
-					local function pushUpdates(t)
+
+					local function pushUpdates()
 						if tableUpdating then return end
 						tableUpdating = true
 
-						bridge:Fire("SETMODE", tableUpdateCache, t)
-						tableUpdateCache = { }
+						defer(function()
+							while next(tableUpdateCache) ~= nil do
+								local cache = tableUpdateCache
+								tableUpdateCache = { }
 
-						wait(POST_Speed)
-						tableUpdating = false
+								bridge:Fire("SETMODE", cache)
+								wait(POST_Speed)
+							end
+
+							tableUpdating = false
+							if next(tableUpdateCache) ~= nil then
+								pushUpdates()
+							end
+						end)
 					end
+
+					lastModeConn = event:Connect(function(m, changes)
+						if m ~= "SETMODE" or type(changes) ~= "table" then
+							return
+						end
+
+						for k, v in changes do
+							if type(v) == "table" then
+								local value = v[1]
+								local version = v[2]
+								if type(version) == "table" then
+									logicalClock = max(logicalClock, tonumber(version[1]) or 0)
+								end
+
+								if isNewer(version, tableKeysCache[k]) then
+									if isNilMarker(value) then
+										tbl[k] = nil
+									else
+										tbl[k] = value
+									end
+									tableKeysCache[k] = version
+								end
+							end
+						end
+					end)
 
 					bridge.SyncedTable = setmetatable({ }, {
 						__index = tbl,
 
 						__newindex = function(s, k, v)
 							if s[k] ~= v or type(v) == "table" then
-								t = tick()
-								tableUpdateCache[k] = { v }
-								defer(pushUpdates, t)
+								logicalClock += 1
+								local version = { logicalClock, SIDE_ID }
+								local value = v == nil and NIL_MARKER or v
+
+								tableUpdateCache[k] = { value, version }
 								tbl[k] = v
-								tableKeysCache[k] = t
+								tableKeysCache[k] = version
+								pushUpdates()
 							end
 						end,
 
@@ -282,27 +515,13 @@ return {
 							return #tbl
 						end
 					})
-
-					lastModeConn = event:Connect(function(m, c, t)
-						if m == "SETMODE" then
-							for k, v in c do
-								v = v[1]
-
-								if (tonumber(tableKeysCache[k]) or 0) < t then
-									tbl[k] = v
-									tableKeysCache[k] = v ~= nil and t or nil
-								end
-							end
-						end
-					end)
 				end
-
 				return
 			end
 
-			if isMessage((...), "invoke") or isMessage((...), "invoke2") then
-				invokeEvent:Fire(...)
-			elseif isMessage((...), "connected") then
+			if isMessage(message, "invoke") or isMessage(message, "invoke2") then
+				invokeEvent:Fire(message)
+			elseif isMessage(message, "connected") then
 				bridge.Connected = true
 			else
 				event:Fire(...)
@@ -314,16 +533,18 @@ return {
 				return
 			end
 
-			local args = data.args
-			spawn(send, bridge, {
-				__ActorBridge = true,
-				type = "invoke2",
-				id = data.id,
-				args = pack(pcall(bridge.OnInvoke, unpack(args)))
-			})
+			spawn(function()
+				local result = pack(pcall(bridge.OnInvoke, unpack(data.args)))
+				send(bridge, {
+					__ActorBridge = true,
+					type = "invoke2",
+					id = data.id,
+					args = result
+				})
+			end)
 		end)
 
-		spawn(send, bridge, {
+		send(bridge, {
 			__ActorBridge = true,
 			type = "connected"
 		})
@@ -331,3 +552,6 @@ return {
 		return bridge
 	end
 }
+
+global[key] = lib
+return lib
