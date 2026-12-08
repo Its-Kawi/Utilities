@@ -153,7 +153,7 @@ end
 local info = debug.info
 local function functionCallWithTimeout(fn, timeout, ...)
 	local ret = { }
-	spawn(call, ret, ...)
+	spawn(call, fn, ret, ...)
 	
 	local t = tick()
 	timeout = timeout or 5
