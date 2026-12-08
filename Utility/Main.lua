@@ -97,7 +97,6 @@ end
 
 local cacheDeleted = false
 local function deleteCache()
-    pcall(recursiveDelete, coreFolder .. httpCacheRoute)
 	if cacheDeleted then return end
 	
 	cacheDeleted = true
@@ -132,6 +131,47 @@ local function httpGet(url, headers, retry)
 	end
 
 	return r, s, c or s and 200 or 400
+end
+
+local insert = table.insert
+local function call(fn, ret, ...)
+	local r = pack(pcall(fn, ...))
+	ret.d = true
+	
+	if r[1] then
+		local l = #r
+		for i = 2, l do
+			insert(ret, r[i])
+		end
+		
+		ret.n = l - 1
+	else
+		ret.e = { r[2] }
+	end
+end
+
+local info = debug.info
+local function functionCallWithTimeout(fn, timeout, ...)
+	local ret = { }
+	spawn(call, ret, ...)
+	
+	local t = tick()
+	timeout = timeout or 5
+	
+	while not ret.d and tick() - t < timeout do
+		wait()
+	end
+	
+	if ret.d then
+		if ret.e then
+			error(ret.e[1], 0)
+		end
+		
+		return unpack(ret, 1, ret.n)
+	end
+	
+	local n = info(fn, "n")
+	warn("Function", "'" .. (n:gsub("\n\r\f\t \0") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds")
 end
 
 local expiryTime = 60 * 60 * 4 -- 4 hours
@@ -368,6 +408,35 @@ local function updateHttpCache(restore)
 	end
 end
 
+local function httpPost(url, body, headers, retry)
+	local tries = 0
+	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
+
+	local r, s, c
+	while tries <= allowed do
+		tries += 1
+
+		if re then
+			r = re({ Url = url, Method = "POST", Body = body, Headers = headers })
+			s = r.Success and r.StatusCode < 400
+			c = r.StatusCode
+			r = r.Body or ""
+		else
+			s, r = pcall(game.HttpPost, game, url, body)
+		end
+
+		if not retry or s then
+			return r, s, c or s and 200 or 400
+		end
+
+		if tries <= allowed then
+			wait()
+		end
+	end
+
+	return r or "", s, c or s and 200 or 400
+end
+
 local util = setmetatable({
 	Download = function(self, name) if not self.Modules then error("Call via ':' next time!", 0) end return bruteforceLoadModule(name) end,
 	DeleteCache = deleteCache,
@@ -380,7 +449,10 @@ local util = setmetatable({
 			buzyCacheKeys[_cacheKey] = true
 		end
 		
-		local a, b, c = httpGet(url, headers, retry)
+		local a, b, c = self:CallWithTimeout(httpGet, 3.75, url, headers, retry)
+		if b == nil then
+			a, b, c = "", false, 400
+		end
 		
 		if _cacheKey then
 			httpGetCache[_cacheKey] = { floor(tick()), a, c }
@@ -394,32 +466,12 @@ local util = setmetatable({
 		return a, b, c
 	end,
 	HttpPostAsync = function(self, url, body, headers, retry)
-		local tries = 0
-		local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
-
-		local r, s, c
-		while tries <= allowed do
-			tries += 1
-
-			if re then
-				r = re({ Url = url, Method = "POST", Body = body, Headers = headers })
-				s = r.Success and r.StatusCode < 400
-				c = r.StatusCode
-				r = r.Body or ""
-			else
-				s, r = pcall(game.HttpPost, game, url, body)
-			end
-
-			if not retry or s then
-				return r, s, c or s and 200 or 400
-			end
-
-			if tries <= allowed then
-				wait()
-			end
+		local a, b, c = self:CallWithTimeout(httpPost, 7.5, url, body, headers, retry)
+		if b == nil then
+			a, b, c = "", false, 400
 		end
-
-		return r, s, c or s and 200 or 400
+		
+		return a, b, c
 	end,
 	HttpPost = function(self, ...)
 		return self:HttpPostAsync(...)
@@ -440,8 +492,9 @@ local util = setmetatable({
 		httpGetCache[cacheKey] = nil
 		return self:HttpGetAsync(url, headers, retry, cacheKey)
 	end,
-    DeleteCache = deleteCache,
-    ClearCache = deleteCache
+	CallWithTimeout = function(self, fn, tm, ...)
+		return functionCallWithTimeout(fn, tm, ...)
+	end,
 }, freeze({
 	__index = function(self, name)
 		local safeName = name:gsub("[\n\r\f\t\0 ]", ""):lower()
