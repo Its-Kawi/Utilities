@@ -449,7 +449,7 @@ local util = setmetatable({
 			buzyCacheKeys[_cacheKey] = true
 		end
 		
-		local a, b, c = self:CallWithTimeout(httpGet, 3.75, url, headers, retry)
+		local a, b, c = self:CallWithTimeout(httpGet, 3.5, url, headers, retry)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
@@ -466,7 +466,7 @@ local util = setmetatable({
 		return a, b, c
 	end,
 	HttpPostAsync = function(self, url, body, headers, retry)
-		local a, b, c = self:CallWithTimeout(httpPost, 7.5, url, body, headers, retry)
+		local a, b, c = self:CallWithTimeout(httpPost, 5, url, body, headers, retry)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
