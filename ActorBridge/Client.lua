@@ -1,5 +1,6 @@
-local POST_Speed = 1 / 10
-local POLL_Speed = 1 / 10
+local POST_Speed = 0.075
+local IDLE_POLL_SPEED = 0.25
+local BUSY_POLL_SPEED = 0.1
 local MAX_FRAME_SIZE = 99999999
 local FILE_STALE_TIME = 30
 
@@ -266,7 +267,7 @@ end
 
 local incompleteSince = { }
 spawn(function()
-	while wait(POLL_Speed) do
+	while true do
 		local messageFiles = { }
 		
 		ensureFolder(f)		
@@ -299,6 +300,8 @@ spawn(function()
 				end
 			end
 		end
+		
+		wait(#messageFiles > 0 and BUSY_POLL_SPEED or IDLE_POLL_SPEED)
 	end
 end)
 
