@@ -171,7 +171,7 @@ local function functionCallWithTimeout(fn, timeout, ...)
 	end
 	
 	local n = info(fn, "n")
-	warn("Function", "'" .. (n:gsub("\n\r\f\t \0") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds")
+	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds")
 end
 
 local expiryTime = 60 * 60 * 4 -- 4 hours
