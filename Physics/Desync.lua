@@ -41,12 +41,11 @@ local library = {
 	PlayerSpoofer = plrSpoofer,
 }
 
-local history = { }
-
 local insert, remove, clear = table.insert, table.remove, table.clear
 local tick = tick
 local wait = task.wait
 local random = math.random
+local workspace = workspace
 
 local plr = game:GetService("Players").LocalPlayer
 local fakeHrp = Instance.new("Part")
@@ -58,11 +57,32 @@ fakeHrp.Anchored = true
 fakeHrp.Name = "Desync display"
 
 local history = { }
-local function makeRecord(hrp)
-	insert(history, { hrp.CFrame, hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity, tick() })
+local historyHead = 1
+local historyTail = 0
+
+local function clearHistory()
+	clear(history)
+	historyHead = 1
+	historyTail = 0
 end
 
+local function makeRecord(hrp)
+	historyTail += 1
+	history[historyTail] = { hrp.CFrame, hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity, tick() }
+end
+
+local parent = workspace:FindFirstChildOfClass("Terrain") or workspace
 local resetState = false
+
+if parent == workspace then
+	local con; con = workspace.DescendantAdded:Connect(function(ch)
+		if ch:IsA("Terrain") then
+			parent = ch
+			con:Disconnect()
+		end
+	end)
+end
+
 task.spawn(function()
 	while true do
 		local random = random()
@@ -77,7 +97,7 @@ task.spawn(function()
 			local _, skip = clock:Wait()
 			if skip then continue end
 			
-			if #history == 0 or library.Delay <= 0 then
+			if historyHead > historyTail or library.Delay <= 0 then
 				if not library.Enabled and not resetState then
 					resetState = true
 					fakeHrp.Parent = nil
@@ -90,18 +110,38 @@ task.spawn(function()
 				break
 			end
 
-			local record = history[1]
-			if record[4] + library.Delay < tick() then
-				remove(history, 1)
-			else
-				break
+			local record
+			local now = tick()
+
+			while historyHead <= historyTail do
+				local candidate = history[historyHead]
+
+				if candidate[4] + library.Delay < now then
+					history[historyHead] = nil
+					historyHead += 1
+					record = candidate
+				else
+					break
+				end
 			end
 
-			plrSpoofer.CFrame = record[1]
-			plrSpoofer.Velocity = library.OverrideVelocity or record[2]
-			plrSpoofer.RotVelocity = library.OverrideRotVelocity or record[3]
-			fakeHrp.CFrame = record[1]
-			fakeHrp.Parent = library.Show and (workspace:FindFirstChildOfClass("Terrain") or workspace) or nil
+			if record then
+				plrSpoofer.CFrame = record[1]
+				plrSpoofer.Velocity = library.OverrideVelocity or record[2]
+				plrSpoofer.RotVelocity = library.OverrideRotVelocity or record[3]
+
+				if library.Show then
+					fakeHrp.CFrame = record[1]
+					fakeHrp.Parent = parent
+				elseif fakeHrp.Parent then
+					fakeHrp.Parent = nil
+				end
+			end
+
+			if historyHead > historyTail then
+				historyHead = 1
+				historyTail = 0
+			end
 		end
 	end
 end)
@@ -114,13 +154,17 @@ rs.RenderStepped:Connect(function()
 			local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
 				resetState = false
-				fakeHrp.Size = hrp.Size
+				
+				if library.Show then
+					fakeHrp.Size = hrp.Size
+				end
+				
 				makeRecord(hrp)
 			elseif library.ClearHistoryOnDeath then
-				clear(history)
+				clearHistory()
 			end
 		else
-			clear(history)
+			clearHistory()
 		end
 	end
 end)
