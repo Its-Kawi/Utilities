@@ -30,6 +30,7 @@ local look = CFrame.lookAt
 local workspace = workspace
 local clamp = math.clamp
 local newproxy = newproxy
+local next = next
 
 local zero = v3(0, 0, 0)
 local cfz = ncf()
@@ -54,7 +55,7 @@ local spooferToData = { }
 local _spooferBase = {
 	Set = function(self)
 		self = spooferToData[self] if not self then return end
-		
+
 		if not self.Enabled or not self.Object then return end
 		self.BeforeSet:Fire()
 
@@ -82,6 +83,10 @@ local _spooferBase = {
 		local object = self.Object
 		local props = self.Properties
 		local originalValues = self.OriginalValues
+		
+		if not next(originalValues) then
+			return
+		end
 
 		local newCFrame = originalValues.NewCFrame
 		originalValues.NewCFrame = nil
@@ -112,17 +117,17 @@ local _spooferBase = {
 local spooferBase = {
 	__index = function(self, index)
 		self = spooferToData[self]
-		
+
 		local got = _spooferBase[index]
 		if got == nil then
 			if not self then return end
 			got = self.Properties[index]
-			
+
 			if got == nil then
 				got = self[index]
 			end
 		end
-		
+
 		return got
 	end,
 	__newindex = function(self, index, value)
@@ -147,14 +152,14 @@ local newSpoofer = function(object)
 	local spooferData = { Properties = { }, OriginalValues = { }, BeforeSet = event.new(), AfterSet = event.new(), BeforeRestore = event.new(), AfterRestore = event.new(), Enabled = true, Object = object }
 	local proxy = newproxy(true)
 	local meta = getmetatable(proxy)
-	
+
 	for i, v in spooferBase do
 		meta[i] = v
 	end
-	
+
 	insert(spoofQueue, proxy)
 	spooferToData[proxy] = spooferData
-	
+
 	return proxy
 end
 
@@ -170,30 +175,48 @@ playerSpoofer.Enabled = false
 
 local lib
 
-task.spawn(function()
-	while task.wait() do
-		playerSpoofer.Object = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") or nil
+local function updateCharacter(character)
+	playerSpoofer.Object = character and character:FindFirstChild("HumanoidRootPart") or nil
+end
+
+plr.CharacterAdded:Connect(function(character)
+	updateCharacter(character)
+
+	if not playerSpoofer.Object then
+		playerSpoofer.Object = character:WaitForChild("HumanoidRootPart")
 	end
 end)
 
+plr.CharacterRemoving:Connect(function(character)
+	local object = playerSpoofer.Object
+
+	if object and object:IsDescendantOf(character) then
+		playerSpoofer.Object = nil
+	end
+end)
+
+updateCharacter(plr.Character)
+
+local defer = task.defer
+local fireF = beforeSpoofing.Fire
 task.spawn(function()
 	while hb:Wait() do
 		if not lib.Spoofer.Enabled then continue end
 
-		beforeSpoofing:Fire()
+		defer(fireF, beforeSpoofing)
 		for i, v in spoofQueue do
-			pcall(v.Set, v)
+			defer(pcall, v.Set, v)
 		end
 
-		afterSpoofing:Fire()
+		defer(fireF, afterSpoofing)
 		rns:Wait()
 
 		for i, v in spoofQueue do
-			pcall(v.Restore, v)
+			defer(pcall, v.Restore, v)
 		end
 
 		s:Wait()
-		afterSpoofCycle:Fire()
+		defer(fireF, afterSpoofCycle)
 	end
 end)
 
@@ -218,7 +241,7 @@ local can = pcall(function() plr.DevCameraOcclusionMode = plr.DevCameraOcclusion
 if can then
 	local original = plr.DevCameraOcclusionMode
 	local invis = Enum.DevCameraOcclusionMode.Invisicam
-	
+
 	rs.PreRender:Connect(function()
 		plr.DevCameraOcclusionMode = lib.Spoofer.Enabled and playerSpoofer.Enabled and invis or original
 	end)
