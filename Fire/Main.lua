@@ -72,12 +72,13 @@ spawn(function()
 	local pingTE = tick()
 	
 	if not ev then
-		while true do
+		while not disconnected do
 			if not disconnected then
 				local cping = plr:GetNetworkPing()
+
 				if cping ~= prevPing then
 					local ct = tick()
-					
+
 					prevPing = cping
 					pingChangeTime = (ct - pingTE) * 10
 					pingTE = ct
@@ -90,12 +91,13 @@ spawn(function()
 
 			if lib then
 				lib.ping = disconnected and -1 or max(tick() - pingTE - pingChangeTime, prevPing)
-				if disconnected then break end
 			end
+
+			wait(0.5)
 		end
 	else
 		spawn(function()
-			while wait() do
+			while wait(0.5) do
 				if lib then
 					local np = plr:GetNetworkPing()
 					
@@ -115,6 +117,8 @@ spawn(function()
 			
 			pingChangeTime = (ct - pingTE) * 2
 			pingTE = ct
+			
+			wait(0.5)
 			
 			if disconnected then break end
 		end
@@ -208,7 +212,7 @@ local ofiretouchinterest = function(a, b, c)
 	if cd[a] or cd[b] then return end
 
 	if typeof(c) == "boolean" then
-		c = c and 0 or 1
+		c = c and 1 or 0
 	elseif c ~= 1 and c ~= 0 then
 		error("number must be 1 or 0", 0)
 	end
@@ -221,7 +225,7 @@ local ofiretouchinterest = function(a, b, c)
 	cd[a] = true
 	cd[b] = true
 
-	if c == 1 then
+	if c == 0 then
 		local ct = b.CanTouch
 
 		b.CanTouch = false
@@ -295,7 +299,8 @@ getHolder = function(obj, isFirst)
 		return h
 	end
 
-	if not obj or obj:IsA("Model") or obj:IsA("Folder") or obj:IsA("BasePart") or obj:IsA("Attachment") then return obj end
+	local cn = obj.ClassName
+	if not obj or obj:IsA("Model") or cn == "Folder" or obj:IsA("BasePart") or cn == "Attachment" then return obj end
 
 	h = getHolder(obj.Parent)
 	if isFirst then
@@ -379,8 +384,8 @@ local touchpart = function(part, useOld)
 		error("Unable to touch the Part!", 0)
 	end
 
-	(useOld and ofiretouchinterest or firetouchinterest)(part, part2, 0);
-	(useOld and ofiretouchinterest or firetouchinterest)(part, part2, 1)
+	(useOld and ofiretouchinterest or firetouchinterest)(part, part2, 1);
+	(useOld and ofiretouchinterest or firetouchinterest)(part, part2, 0)
 end
 
 local cds = { }
@@ -398,7 +403,9 @@ lib = {
 		if cds[pp] then return false, 2 end
 		if distanceCheck and (currentPos - getPosition(getHolder(pp))).Magnitude > pp.MaxActivationDistance + (extraDistance or 0.1) then return false, 1 end
 
-		spawn(doCD, pp, cooldown or 0)
+		if cooldown and cooldown > 0 then
+			spawn(doCD, pp, cooldown)
+		end
 
 		if originalFPP then
 			spawn(_fireproximityprompt, pp, hitTimes)
