@@ -31,6 +31,10 @@ local utilGlobalKeys = {
 	UI = "FireLibrary"
 }
 
+local DEBUG = {
+	ShowTimeoutWarnings = true
+}
+
 local ext = ".lua"
 local subUrls = {
 	Util = GITHUB .. "Utilities/refs/heads/main/"
@@ -158,15 +162,17 @@ local function functionCallWithTimeout(fn, timeout, ...)
 		return unpack(ret, 1, ret.n)
 	end
 	
-	local n = info(fn, "n")
-	local packed = pack(...)
-	packed.n = nil
-	local e = http:JSONEncode(packed):sub(2, -2)
-	if #e == 0 then
-		e = "<none>"
-	end
+	if DEBUG.ShowTimeoutWarnings then
+		local n = info(fn, "n")
+		local packed = pack(...)
+		packed.n = nil
+		local e = http:JSONEncode(packed):sub(2, -2)
+		if #e == 0 then
+			e = "<none>"
+		end
 	
-	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
+		warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
+	end
 end
 
 local expiryTime = 60 * 60 * 4 -- 4 hours
@@ -437,12 +443,15 @@ local function httpPost(url, body, headers, retry)
 	return r or "", s, c or s and 200 or 400
 end
 
+DEBUG.deletecache = deleteCache
+
 local util = setmetatable({
 	Download = function(self, name) if not self.Modules then error("Call via ':' next time!", 0) end return bruteforceLoadModule(name) end,
 	DeleteCache = deleteCache,
 	Modules = modules,
 	Utililites = modules,
 	Utils = modules,
+	Debug = DEBUG,
 	
 	Load = function(self, key, ...)
 		return key:sub(1, 4) == "http" and loadstring((self:HttpGet(key)))(...) or self[key](self, ...)
