@@ -141,50 +141,49 @@ local lib = setmetatable({
 	end,
 	RaceEventsWithTimeout = function(self, events, timeout)
 		local timeoutEvent = self.new()
-		events[#events + 1] = timeoutEvent
+		local racingEvents = { }
+		for i, event in events do
+			racingEvents[i] = event
+		end
+		racingEvents[#racingEvents + 1] = timeoutEvent
 
 		delay(timeout, timeoutEvent.Fire, timeoutEvent)
 
-		local racing = pack(self:RaceEvents(events))
+		local racing = pack(self:RaceEvents(racingEvents))
 		local winner = remove(racing, 1)
 		racing.n -= 1
 
-		return winner ~= #events, racing
+		return winner ~= #racingEvents, racing
 	end
-}, freeze({ __call = function(self, ...) return self.new(...) end }))
+}, freeze({ __call = function(self, ...) return self.new(...) end, __index = function(self, idx)
+	if idx == "Clock" then
+		local clock, fakeClock, deferClock = self.new(), self.new(), self.new()
+		local race = self.RaceEvents
+		local rs = game:GetService("RunService")
+		local r1, r2, r3 = rs.RenderStepped, rs.Heartbeat, rs.Stepped
+		local last = tick()
+		local fire = clock.Fire
+		
+		clock:Connect(function(isDefer, dontFire)
+			local current = tick()
+			fire(fakeClock, current - last, isDefer)
+			last = current
+
+			if dontFire then return end
+
+			race(clock, r1, r2, r3)
+			fire(clock, false, false)
+			delay(0, fire, clock, false, true)
+		end)
+
+		rawset(self, idx, fakeClock)
+		fire(clock, false)
+		
+		return fakeClock
+	end
+	
+	return rawget(self, idx)
+end }))
 global[n] = lib
-
-local clock, fakeClock, deferClock = lib.new(), lib.new(), lib.new()
-local race = lib.RaceEvents
-local rs = game:GetService("RunService")
-local r1, r2, r3 = rs.RenderStepped, rs.Heartbeat, rs.Stepped
-local last = tick()
-local fire = clock.Fire
-local maxDefer = 2
-
-clock:Connect(function(isDefer, dontFire)
-	local current = tick()
-	fakeClock:Fire(current - last, isDefer)
-	last = current
-
-	if dontFire then return end
-
-	race(clock, r1, r2, r3)
-	fire(clock, false, false)
-	delay(0, fire, clock, false, true)
-
-	for i = 1, maxDefer do
-		defer(fire, deferClock)
-		deferClock:Wait()
-
-		if i <= 3 or i == 10 or i == maxDefer then
-			fire(clock, true, true)
-		end
-	end
-end)
-
-rawset(lib, "Clock", fakeClock)
-freeze(lib)
-fire(clock, false)
 
 return lib
