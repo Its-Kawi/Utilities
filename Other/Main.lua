@@ -73,15 +73,18 @@ local lib = {
 		if #str <= 1 then return str end
 
 		local chars = self:GetCharacters(str)
-		local result: string = chars[1]:upper()
+		local resultParts = { chars[1]:upper() }
 		for i = 2, #chars do
 			local v = chars[i]
 			local prev = chars[max(i - 1, 1)]
+			local needsSpace = isUpper(v) and not isUpper(prev)
+				or isUpper(v) and isUpper(prev) and isUpper(chars[max(i - 2, 1)]) and isLower(chars[min(i + 1, #chars)])
 
-			result ..= ((isUpper(v) and not isUpper(prev) or isUpper(v) and isUpper(prev) and isUpper(chars[max(i - 2, 1)]) and isLower(chars[min(i + 1, #str)])) and " " or "") .. v
+			resultParts[#resultParts + 1] = (needsSpace and " " or "") .. v
 		end
 
-		local final = ""
+		local result = concat(resultParts)
+		local finalParts = { }
 		chars = self:GetCharacters(result)
 
 		for i = 1, #chars do
@@ -89,22 +92,14 @@ local lib = {
 			local prev = chars[i - 1] or ""
 
 			if special(char) and not isNumber(char) or prev ~= "" and special(prev) and not isNumber(prev) or isNumber(char) and isLower(prev) or isUpper(char) and isUpper(prev) and isLower(chars[i + 1] or "") then
-				final ..= " "
+				finalParts[#finalParts + 1] = " "
 			end
 
-			final ..= char
+			finalParts[#finalParts + 1] = char
 		end
 
-		while true do
-			local new, changes = final:gsub("  ", " ")
-			if changes > 0 then
-				final = new
-			else
-				break
-			end
-		end
-
-		return final
+		local final = concat(finalParts)
+		return (final:gsub("  +", " "))
 	end,
 	GetCharacters = memoize(function(self, str)
 		local res = { }
@@ -131,15 +126,18 @@ local lib = {
 	RichGradient = function(self, text, c1, c2, offset)
 		offset = offset or 0
 
-		local result = ""
 		local chars = self:GetCharacters(text)
-		local ch = #chars - 1
+		local count = #chars
+		if count == 0 then return "" end
+		if count == 1 then return self:RichPaint(chars[1], c1) end
 
+		local result = { }
+		local steps = count - 1
 		for i, v in chars do
-			result ..= self:RichPaint(v, c1:Lerp(c2, abs((((i - 1) / ch) + offset) % 2 - 1)))
+			result[i] = self:RichPaint(v, c1:Lerp(c2, abs((((i - 1) / steps) + offset) % 2 - 1)))
 		end
 
-		return result
+		return concat(result)
 	end,
 	RGBGradient = function(self, str, offset, speed, saturation, value, mirror)
 		return self:RichGradient(str, c3h((abs(offset / (3 - (speed or 2))) + (mirror and 0.2 or 0 )) % 1, saturation or 1, value or 1), c3h((abs(offset / (3 - (speed or 2))) + (mirror and 0 or 0.2 )) % 1, saturation or 1, value or 1))
