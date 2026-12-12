@@ -164,9 +164,14 @@ local newSpoofer = function(object)
 end
 
 local rs = game:GetService("RunService")
-local hb = rs.PostSimulation
-local rns = rs.RenderStepped
+local hb = rs.PostSimulation -- physics completed
+local rns = event.new()
 local s = rs.PreAnimation
+local maxBit32 = (2 ^ (32 - 1)) - 1
+
+rs:BindToRenderStep(tostring(math.random()):sub(3, 10) .. "PHYSICS1", -maxBit32, function()
+	rns:Fire()
+end)
 
 local plrs = game:GetService("Players")
 local plr = plrs.LocalPlayer
@@ -203,12 +208,12 @@ task.spawn(function()
 	while hb:Wait() do
 		if not lib.Spoofer.Enabled then continue end
 
-		defer(fireF, beforeSpoofing)
+		fireF(beforeSpoofing)
 		for i, v in spoofQueue do
-			defer(pcall, v.Set, v)
+			pcall(v.Set, v)
 		end
 
-		defer(fireF, afterSpoofing)
+		fireF(afterSpoofing)
 		rns:Wait()
 
 		for i, v in spoofQueue do
@@ -216,7 +221,7 @@ task.spawn(function()
 		end
 
 		s:Wait()
-		defer(fireF, afterSpoofCycle)
+		fireF(afterSpoofCycle)
 	end
 end)
 
