@@ -151,6 +151,8 @@ local function call(fn, ret, ...)
 end
 
 local info = debug.info
+local http = game:GetService("HttpService")
+
 local function functionCallWithTimeout(fn, timeout, ...)
 	local ret = { }
 	spawn(call, fn, ret, ...)
@@ -171,7 +173,14 @@ local function functionCallWithTimeout(fn, timeout, ...)
 	end
 	
 	local n = info(fn, "n")
-	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds")
+	local packed = pack(...)
+	packed.n = nil
+	local e = http:JSONEncode(packed):sub(2, -2)
+	if #e == 0 then
+		e = "<none>"
+	end
+	
+	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", timeout)
 end
 
 local expiryTime = 60 * 60 * 4 -- 4 hours
@@ -374,7 +383,6 @@ local returnCache = { }
 local moduleResultCache = { }
 local httpGetCache = { }
 local ss
-local http = game:GetService("HttpService")
 local cacheExpiry = 60 * 60 * 4
 local floor = math.floor
 local buzyCacheKeys = { }
