@@ -187,16 +187,42 @@ local function newEffect(effectName, options)
 end
 
 local cursorProxyData = { }
+local maxBit32 = (2 ^ 31) - 1
+local biggestPriority = -maxBit32 - 1
+local activeQueue : { [number]: { } } = { }
+
+local function updateBiggestPriority()
+	local biggest = -maxBit32 - 1
+	for priority, queue in activeQueue do
+		if #queue > 0 then
+			biggest = max(biggest, priority)
+		end
+	end
+
+	biggestPriority = biggest
+end
+
 local CursorBase = {
-	Destroy = function(self)
-		local self = cursorProxyData[self]
-		if not self then return end
+	Destroy = function(proxy)
+		local data = cursorProxyData[proxy]
+		if not data then return end
 
-		self.Frame:Destroy()
-		self.Active = false
-		self.Destroyed = true
+		local queue = activeQueue[data._Priority]
+		if queue then
+			local index = find(queue, proxy)
+			if index then
+				remove(queue, index)
+			end
+			if #queue == 0 then
+				activeQueue[data._Priority] = nil
+			end
+		end
 
-		cursorProxyData[self] = nil
+		data.Active = false
+		data.Destroyed = true
+		data.Frame:Destroy()
+		cursorProxyData[proxy] = nil
+		updateBiggestPriority()
 	end
 }
 
@@ -214,10 +240,6 @@ for i, v in EFFECTS do
 	end
 end
 
-local biggestPriority = 0
-local maxBit32 = (2 ^ 31) - 1
-
-local activeQueue : { [number]: { } } = { }
 local cursorBase = {
 	__index = function(self, index)
 		local self = cursorProxyData[self]
@@ -230,60 +252,62 @@ local cursorBase = {
 	end,
 	__metatable = "Editable Cursor",
 	__tostring = "Cursor",
-	__newindex = function(self, index, value)
-		self = cursorProxyData[self]
-		if not self then return end
+	__newindex = function(proxy, index, value)
+		local data = cursorProxyData[proxy]
+		if not data then return end
 
-		local isPriority = index == "Priority"
-		local isActive = index == "Active"
+		if index == "Priority" then
+			local oldPriority = data._Priority
+			local newPriority = clamp(value, -maxBit32, maxBit32)
+			data.Priority = newPriority
 
-		if isActive and self.Destroyed then value = false end
-		self[index] = isPriority and clamp(value, -maxBit32, maxBit32) or value
-
-		local myQueue, me
-		if isPriority or isActive and not value then
-			local old = self._Priority
-			self._Priority = isPriority and clamp(value, -maxBit32, maxBit32) or self.Priority
-
-			myQueue = activeQueue[old]
-			if myQueue then
-				me = find(myQueue, self)
-				if me then
-					remove(myQueue, me)
+			if data.Active then
+				local oldQueue = activeQueue[oldPriority]
+				if oldQueue then
+					local oldIndex = find(oldQueue, proxy)
+					if oldIndex then remove(oldQueue, oldIndex) end
+					if #oldQueue == 0 then activeQueue[oldPriority] = nil end
 				end
 
-				if #myQueue == 0 then
-					activeQueue[old] = nil
+				local newQueue = activeQueue[newPriority] or { }
+				activeQueue[newPriority] = newQueue
+				local existing = find(newQueue, proxy)
+				if existing then remove(newQueue, existing) end
+				insert(newQueue, 1, proxy)
+			end
+
+			data._Priority = newPriority
+		elseif index == "Active" then
+			local active = not not value and not data.Destroyed
+			data.Active = active
+
+			if active then
+				local priority = data.Priority
+				local queue = activeQueue[priority] or { }
+				activeQueue[priority] = queue
+				local existing = find(queue, proxy)
+				if existing then remove(queue, existing) end
+				insert(queue, 1, proxy)
+				data._Priority = priority
+			else
+				local oldQueue = activeQueue[data._Priority]
+				if oldQueue then
+					local oldIndex = find(oldQueue, proxy)
+					if oldIndex then remove(oldQueue, oldIndex) end
+					if #oldQueue == 0 then activeQueue[data._Priority] = nil end
 				end
+				data.Frame.Visible = false
 			end
+		else
+			data[index] = value
 		end
 
-		if isActive and value then
-			local priority = self.Priority
-
-			myQueue = activeQueue[priority] or { }
-			activeQueue[priority] = myQueue
-
-			me = find(myQueue, self)
-			if me then
-				remove(myQueue, me)
-			end
-
-			insert(myQueue, 1, self)
-		end
-
-		local biggest = -maxBit32 - 1
-		for priority in activeQueue do
-			biggest = max(biggest, priority)
-		end
-
-		if not self.Active then
-			self.Frame.Visible = false
+		if index == "Priority" or index == "Active" then
+			updateBiggestPriority()
 		end
 	end
 }
 
-local cursors = { }
 local cursorLib = {
 	new = function(effects)
 		local newCursor = cursorDefault:Clone()
@@ -306,6 +330,7 @@ local cursorLib = {
 			Effects = effects or { },
 
 			Frame = newCursor,
+			CursorImage = newCursor:FindFirstChildOfClass("ImageLabel"),
 			Color = c3n(1, 1, 1),
 
 			Image = "",
@@ -317,7 +342,6 @@ local cursorLib = {
 			meta[i] = v
 		end
 
-		insert(cursors, proxy)
 
 		local effects = proxy.Effects
 		for i = #effects, 1, -1 do
@@ -383,67 +407,74 @@ task.spawn(function() -- HANDLE CURSORS
 		end
 	end)
 
-	local mblc = Enum.MouseBehavior.LockCenter
-	local last
+	local lastCursor, lastImage, lastBlurry
 	local function refreshCursor()
-		cursor.Position = U2o(mouse.X, mouse.Y)
-		for i, v in cursor:GetChildren() do
-			v.Visible = false
+		local queue = activeQueue[biggestPriority]
+		local currentCursor = queue and queue[1]
+		if not currentCursor then
+			if lastCursor then
+				lastCursor.Frame.Visible = false
+			end
+			lastCursor, lastImage, lastBlurry = nil, nil, nil
+			return false
 		end
 
-		local queue = activeQueue[biggestPriority]
-		if not queue then return false end
+		if lastCursor and lastCursor ~= currentCursor then
+			lastCursor.Frame.Visible = false
+		end
 
-		local currentCursor = queue[1]
-		if not currentCursor then return false end
-
+		cursor.Position = U2o(mouse.X, mouse.Y)
 		cursor.GroupTransparency = currentCursor.Transparency
 		cursor.Size = U2o(currentCursor.Size * 2, currentCursor.Size * 2)
 
 		local isActive = uis.MouseEnabled and mouseActive and windowActive and not guiServ.MenuIsOpen and currentCursor.Active
 		local frame = currentCursor.Frame
-
 		frame.Visible = isActive
 		frame.AnchorPoint = currentCursor.Centered and v2(1, 1) or v2(0.5, 0.5)
 
-		if not isActive then return false end
+		if not isActive then
+			lastCursor, lastImage, lastBlurry = nil, nil, nil
+			return false
+		end
 
-		local cursorImage = frame:FindFirstChildOfClass("ImageLabel")
+		local cursorImage = currentCursor.CursorImage
 		cursorImage.ImageColor3 = currentCursor.Color
 
-		if currentCursor.Image:gsub("[\n\r\f\t\0 ]", "") ~= "" then
-			cursorImage.Image = currentCursor.Image
-
-			for i, v in frame:GetChildren() do
-				v.Visible = false
-			end
-
-			cursorImage.Visible = true
-			cursorImage.ResampleMode = currentCursor.Blurry and rmd or rmp
-
-			return true
-		else
-			cursorImage.Image = "rbxassetid://" .. base
-			cursorImage.ResampleMode = rmd
-
-			for i, v in frame:GetChildren() do
-				v.Visible = true
-			end
-		end
-
-		local effects = currentCursor.Effects
-		for i = #effects, 1, -1 do
-			local effect = effects[i]
-			if not effect.Destroyed then
-				effect:Refresh()
+		local image = currentCursor.Image
+		local useCustomImage = image:gsub("[\n\r\f\t\0 ]", "") ~= ""
+		if lastCursor ~= currentCursor or lastImage ~= image or lastBlurry ~= currentCursor.Blurry then
+			if useCustomImage then
+				for _, child in frame:GetChildren() do
+					child.Visible = false
+				end
+				cursorImage.Visible = true
+				cursorImage.Image = image
+				cursorImage.ResampleMode = currentCursor.Blurry and rmd or rmp
 			else
-				remove(effects, i)
+				for _, child in frame:GetChildren() do
+					child.Visible = true
+				end
+				cursorImage.Image = "rbxassetid://" .. base
+				cursorImage.ResampleMode = rmd
 			end
 		end
 
+		if not useCustomImage then
+			local effects = currentCursor.Effects
+			for i = #effects, 1, -1 do
+				local effect = effects[i]
+				if not effect.Destroyed then
+					effect:Refresh()
+				else
+					remove(effects, i)
+				end
+			end
+		end
+
+		lastCursor, lastImage, lastBlurry = currentCursor, image, currentCursor.Blurry
 		return true
 	end
-	
+
 	local set = true
 	local function cycle()
 		if refreshCursor() then
