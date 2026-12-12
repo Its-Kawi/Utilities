@@ -14,11 +14,7 @@ local utils = {
 	ActorBridge = "Util",
 
 	Desync = "Url",
-	UI = "Url",
-
-	NullFireWindow = "NF",
-	FunkyFridayAutoPlay = "NF",
-	PressureTubePuzzle = "NF"
+	UI = "Url"
 }
 
 local utilGlobalKeys = {
@@ -32,11 +28,7 @@ local utilGlobalKeys = {
 	ActorBridge = "ActorBridgeLib",
 
 	Desync = "DesyncLib",
-	UI = "FireLibrary",
-
-	NullFireWindow = "NFWINDOW",
-	FunkyFridayAutoPlay = "FFAutoplayLib",
-	PressureTubePuzzle = "PressureTubes"
+	UI = "FireLibrary"
 }
 
 local ext = ".lua"
@@ -47,12 +39,6 @@ local subUrls = {
 local urls = {
 	UI = GITHUB .. "Fire-Library/refs/heads/main/QuickLoader" .. ext,
 	Desync = subUrls.Util .. "Physics/Desync" .. ext
-}
-
-local nfPaths = {
-	NullFireWindow = "Libraries/Window",
-	FunkyFridayAutoPlay = "Funky-Friday/Autoplay",
-	PressureTubePuzzle = "Pressure/TubePuzzle"
 }
 
 local shortcuts = {
@@ -180,7 +166,7 @@ local function functionCallWithTimeout(fn, timeout, ...)
 		e = "<none>"
 	end
 	
-	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", timeout)
+	warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
 end
 
 local expiryTime = 60 * 60 * 4 -- 4 hours
@@ -264,7 +250,7 @@ end
 
 local downloadModule
 local function getUrl(moduleName, moduleType)
-	return moduleType == "Download" and moduleName or moduleType == "Url" and urls[moduleName] or moduleType == "NF" and (nfPaths[moduleName]:sub(1, 9) == "Libraries" and GITHUB .. "Null-Fire/refs/heads/main/Core/" or GITHUB .. "Null-Fire/refs/heads/main/Core/Loaders/") .. nfPaths[moduleName] .. (nfPaths[moduleName]:sub(1, 9) == "Libraries" and "/Main" or "") .. ext or subUrls[moduleType] .. moduleName .. "/Main" .. ext
+	return moduleType == "Download" and moduleName or moduleType == "Url" and urls[moduleName] or subUrls[moduleType] .. moduleName .. "/Main" .. ext
 end
 
 local moduleCache = { }
@@ -416,6 +402,12 @@ local function updateHttpCache(restore)
 	end
 end
 
+local inf = 1 / 0
+local function getTimeout(headers)
+	local t = tonumber(typeof(headers) == "table" and headers.Timeout or 5)
+	return t and t <= 0 and inf or t or 5
+end
+
 local function httpPost(url, body, headers, retry)
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
@@ -451,13 +443,17 @@ local util = setmetatable({
 	Modules = modules,
 	Utililites = modules,
 	Utils = modules,
+	
+	Load = function(self, key, ...)
+		return key:sub(1, 4) == "http" and loadstring((self:HttpGet(key)))(...) or self[key](self, ...)
+	end,
 
 	HttpGetAsync = function(self, url, headers, retry, _cacheKey)
 		if _cacheKey then
 			buzyCacheKeys[_cacheKey] = true
 		end
 		
-		local a, b, c = self:CallWithTimeout(httpGet, 3.5, url, headers, retry)
+		local a, b, c = self:CallWithTimeout(httpGet, getTimeout(headers, 3.5), url, headers, retry)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
@@ -474,7 +470,7 @@ local util = setmetatable({
 		return a, b, c
 	end,
 	HttpPostAsync = function(self, url, body, headers, retry)
-		local a, b, c = self:CallWithTimeout(httpPost, 5, url, body, headers, retry)
+		local a, b, c = self:CallWithTimeout(httpPost, getTimeout(headers, 5), url, body, headers, retry)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
