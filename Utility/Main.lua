@@ -109,7 +109,7 @@ local function httpGet(url, headers, retry)
 			r = r.Body or ""
 		else
 			s, r = pcall(game.HttpGet, game, url, true)
-		end
+		end 
 
 		if not retry or s then
 			return r, s, c or s and 200 or 400
