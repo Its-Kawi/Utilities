@@ -95,10 +95,6 @@ local function deleteCache()
 end
 
 local canUseTimeout = true
-spawn(function()
-	canUseTimeout = pcall(re, { Url = "https://example.org", Method = "GET", Timeout = 5 })
-end)
-
 local function httpGet(url, headers, retry, t)
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
@@ -374,6 +370,10 @@ spawn(function()
 	for i, module in modules do
 		spawn(cacheModule, module)
 	end
+end)
+
+spawn(function()
+	canUseTimeout = pcall(re, { Url = "https://example.org", Method = "GET", Timeout = 5 })
 end)
 
 local returnCache = { }
