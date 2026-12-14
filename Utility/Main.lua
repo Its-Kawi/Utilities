@@ -94,7 +94,12 @@ local function deleteCache()
 	pcall(recurviseDelete, "FireLibrary/Library" .. ext) -- force UI library to update
 end
 
-local function httpGet(url, headers, retry)
+local canUseTimeout = true
+spawn(function()
+	canUseTimeout = pcall(re, { Url = "https://example.org", Method = "GET", Timeout = 5 })
+end)
+
+local function httpGet(url, headers, retry, t)
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
 
@@ -103,7 +108,7 @@ local function httpGet(url, headers, retry)
 		tries += 1
 
 		if re then
-			r = re({ Url = url, Method = "GET", Headers = headers })
+			r = re({ Url = url, Method = "GET", Headers = headers, Timeout = canUseTimeout and t or nil })
 			s = r.Success and r.StatusCode < 400
 			c = r.StatusCode
 			r = r.Body or ""
@@ -410,11 +415,17 @@ end
 
 local inf = 1 / 0
 local function getTimeout(headers)
-	local t = tonumber(typeof(headers) == "table" and headers.Timeout or 5)
+	local isT = typeof(headers) == "table"
+	local t = tonumber(isT and headers.Timeout or 5)
+	
+	if isT then
+		headers.Timeout = nil
+	end
+	
 	return t and t <= 0 and inf or t or 5
 end
 
-local function httpPost(url, body, headers, retry)
+local function httpPost(url, body, headers, retry, t)
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
 
@@ -423,7 +434,7 @@ local function httpPost(url, body, headers, retry)
 		tries += 1
 
 		if re then
-			r = re({ Url = url, Method = "POST", Body = body, Headers = headers })
+			r = re({ Url = url, Method = "POST", Body = body, Headers = headers, Timeout = canUseTimeout and t or nil })
 			s = r.Success and r.StatusCode < 400
 			c = r.StatusCode
 			r = r.Body or ""
@@ -462,7 +473,8 @@ local util = setmetatable({
 			buzyCacheKeys[_cacheKey] = true
 		end
 		
-		local a, b, c = self:CallWithTimeout(httpGet, getTimeout(headers, 3.5), url, headers, retry)
+		local t = getTimeout(headers, 3.5)
+		local a, b, c = self:CallWithTimeout(httpGet, t, url, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
@@ -479,7 +491,8 @@ local util = setmetatable({
 		return a, b, c
 	end,
 	HttpPostAsync = function(self, url, body, headers, retry)
-		local a, b, c = self:CallWithTimeout(httpPost, getTimeout(headers, 5), url, body, headers, retry)
+		local t = getTimeout(headers, 5)
+		local a, b, c = self:CallWithTimeout(httpPost, t, url, body, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
