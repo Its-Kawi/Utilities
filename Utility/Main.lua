@@ -88,7 +88,7 @@ end
 local cacheDeleted = false
 local function deleteCache()
 	if cacheDeleted then return end
-	
+
 	cacheDeleted = true
 	pcall(recurviseDelete, coreFolder:sub(1, -2))
 	pcall(recurviseDelete, "FireLibrary/Library" .. ext) -- force UI library to update
@@ -115,7 +115,7 @@ local function httpGet(url, headers, retry, t)
 		if not retry or s then
 			return r, s, c or s and 200 or 400
 		end
-		
+
 		if tries <= allowed then
 			wait()
 		end
@@ -128,13 +128,13 @@ local insert = table.insert
 local function call(fn, ret, ...)
 	local r = pack(pcall(fn, ...))
 	ret.d = true
-	
+
 	if r[1] then
 		local l = #r
 		for i = 2, l do
 			insert(ret, r[i])
 		end
-		
+
 		ret.n = l - 1
 	else
 		ret.e = { r[2] }
@@ -147,22 +147,22 @@ local http = game:GetService("HttpService")
 local function functionCallWithTimeout(fn, timeout, ...)
 	local ret = { }
 	spawn(call, fn, ret, ...)
-	
+
 	local t = tick()
 	timeout = timeout or 5
-	
+
 	while not ret.d and tick() - t < timeout do
 		wait()
 	end
-	
+
 	if ret.d then
 		if ret.e then
 			error(ret.e[1], 0)
 		end
-		
+
 		return unpack(ret, 1, ret.n)
 	end
-	
+
 	if DEBUG.ShowTimeoutWarnings then
 		local n = info(fn, "n")
 		local packed = pack(...)
@@ -171,7 +171,7 @@ local function functionCallWithTimeout(fn, timeout, ...)
 		if #e == 0 then
 			e = "<none>"
 		end
-	
+
 		warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
 	end
 end
@@ -187,16 +187,16 @@ if wf and rf and mf and df and IF and DF and lf and If then
 			if loadTest then
 				deleteCache()
 				cacheDeleted = false
-				
+
 				while If(coreFolder:sub(1, -2)) or IF("FireLibrary/Library" .. ext) do
 					wait()
 				end
-				
+
 				if not cacheDeleted then
 					pcall(wf, utilFile, utilityPrefix .. self)
 					pcall(wf, utilVerCheckFile, tostring(tick()))
 				end
-					
+
 				return loadTest()
 			end
 		end
@@ -212,7 +212,7 @@ if wf and rf and mf and df and IF and DF and lf and If then
 			pcall(wf, utilVerCheckFile, tostring(tick()))
 		end
 	end)
-	
+
 	if not cacheDeleted then
 		pcall(mf, coreFolder:sub(1, -2))
 		pcall(mf, utilsFolder:sub(1, -2))
@@ -308,20 +308,20 @@ function downloadModule(name, forceDownload)
 
 	local url = getUrl(moduleName, moduleType)
 	local hash = hash(url)
-	
+
 	pcall(updCheck, hash)
 
 	if not forceDownload then local ret = try(moduleName, moduleType, true) if ret then moduleCache[moduleName] = ret return ret end end
 	local moduleContents = httpGet(url, nil, true)
 	if not forceDownload then local ret = try(moduleName, moduleType, true) if ret then moduleCache[moduleName] = ret return ret end end
-	
+
 	local loadTest = loadstring(moduleContents)
 	if loadTest then
 		if not cacheDeleted then
 			pcall(wf, utilsFolder .. hash .. ext, "-- " .. moduleName .. ext .."\n" .. moduleContents)
 			pcall(wf, cacheFolder .. hash, tostring(tick()))
 		end
-			
+
 		moduleCache[moduleName] = loadTest
 		return loadTest
 	else
@@ -331,7 +331,7 @@ end
 
 local function bruteforceLoadModule(name)
 	if typeof(name) ~= "string" then return end
-	
+
 	while true do
 		local success, func = pcall(downloadModule, name)
 		if success then
@@ -340,7 +340,7 @@ local function bruteforceLoadModule(name)
 
 		warn("Downloading", name, "failed:", func)
 		wait()
-		
+
 		if func:find("not found") then
 			return function() return error(func, 0) end
 		end
@@ -366,7 +366,7 @@ spawn(function()
 			pcall(f)
 		end
 	end
-	
+
 	for i, module in modules do
 		spawn(cacheModule, module)
 	end
@@ -388,7 +388,7 @@ local function fetchHttpCache(restore)
 	if IF(coreFolder .. httpCacheRoute) then
 		local newEntries = httpGetCache
 		httpGetCache = ss.deserialize(rf(coreFolder .. httpCacheRoute))
-		
+
 		if restore then
 			for i, v in newEntries do
 				httpGetCache[i] = v
@@ -414,15 +414,15 @@ local function updateHttpCache(restore)
 end
 
 local inf = 1 / 0
-local function getTimeout(headers)
+local function getTimeout(headers, otherwise)
 	local isT = typeof(headers) == "table"
 	local t = tonumber(isT and headers.Timeout or 5)
-	
+
 	if isT then
 		headers.Timeout = nil
 	end
 	
-	return t and t <= 0 and inf or t or 5
+	return t and t <= 0 and inf or t or otherwise or 5, isT
 end
 
 local function httpPost(url, body, headers, retry, t)
@@ -456,6 +456,15 @@ end
 
 DEBUG.deletecache = deleteCache
 
+local clone = function(t)
+	local newT = { }
+	for i, v in t do
+		newT[i] = v
+	end
+	
+	return newT
+end
+
 local util = setmetatable({
 	Download = function(self, name) if not self.Modules then error("Call via ':' next time!", 0) end return bruteforceLoadModule(name) end,
 	DeleteCache = deleteCache,
@@ -463,7 +472,7 @@ local util = setmetatable({
 	Utililites = modules,
 	Utils = modules,
 	Debug = DEBUG,
-	
+
 	Load = function(self, key, ...)
 		return key:sub(1, 4) == "http" and loadstring((self:HttpGet(key)))(...) or self[key](self, ...)
 	end,
@@ -473,48 +482,54 @@ local util = setmetatable({
 			buzyCacheKeys[_cacheKey] = true
 		end
 		
+		headers = clone(headers or { })
+
 		local t = getTimeout(headers, 3.5)
 		local a, b, c = self:CallWithTimeout(httpGet, t, url, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
-		
+
 		if _cacheKey then
 			httpGetCache[_cacheKey] = { floor(tick()), a, c }
 			buzyCacheKeys[_cacheKey] = nil
-		
+
 			if ss and wf and b then
 				wf(coreFolder .. httpCacheRoute, ss.serialize(httpGetCache))
 			end
 		end
-		
+
 		return a, b, c
 	end,
 	HttpPostAsync = function(self, url, body, headers, retry)
+		headers = clone(headers or { })
+		
 		local t = getTimeout(headers, 5)
 		local a, b, c = self:CallWithTimeout(httpPost, t, url, body, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
 		end
-		
+
 		return a, b, c
 	end,
 	HttpPost = function(self, ...)
 		return self:HttpPostAsync(...)
 	end,
 	HttpGet = function(self, url, headers, retry)
-		local cacheKey = url .. http:JSONEncode(headers or { })
-		updateHttpCache()
+		headers = clone(headers or { })
 		
+		local cacheKey = url .. http:JSONEncode(headers)
+		updateHttpCache()
+
 		local cached = httpGetCache[cacheKey]
 		if cached and tick() - cached[1] < cacheExpiry then
 			if not buzyCacheKeys[cacheKey] then
 				spawn(self.HttpGetAsync, self, url, headers, retry, cacheKey)
 			end
-			
+
 			return cached[2], true, cached[3]
 		end
-		
+
 		httpGetCache[cacheKey] = nil
 		return self:HttpGetAsync(url, headers, retry, cacheKey)
 	end,
@@ -542,7 +557,7 @@ local util = setmetatable({
 
 			return unpack(results, 1, results.n)
 		end
-		
+
 		returnCache[safeName] = retF
 
 		return retF
