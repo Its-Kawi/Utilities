@@ -331,7 +331,7 @@ local lib = setmetatable({
                 delay(0, fire, clock, false, true)
             end)
 
-            rawset(self, clock, fakeClock)
+            rawset(self, index, fakeClock)
             freeze(self)
             fire(clock, false)
 
