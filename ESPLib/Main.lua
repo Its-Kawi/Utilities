@@ -146,29 +146,17 @@ local rawset = rawset
 local unpack = table.unpack
 local defer = task.defer
 local delay = task.delay
-local yield = coroutine.yield
-local resume = coroutine.resume
-local status = coroutine.status
-local running = coroutine.running
 
-local dirt = "_Dirty"
-local connected = "Connected"
-local susp = "suspended"
-local enabled = "Enabled"
-local connection = "Connection"
-local event = "Event"
-local Table = "table"
-local clock = "Clock"
-local func = "function"
-local hash = " #"
+local quick = Instance.new("BindableEvent") -- only for instant :Wait response
+local quickEvent = quick.Event
 
 local connectionBase = {
     Disconnect = function(self)
         if self.Connected then
-            rawset(self, connected, false)
+            rawset(self, "Connected", false)
             freeze(self)
 
-            rawset(self.Parent, dirt, true)
+            rawset(self.Parent, "_Dirty", true)
         end
     end,
     Fire = function(self, ...)
@@ -177,7 +165,7 @@ local connectionBase = {
     end
 }
 
-connectionBase = { __index = connectionBase, __tostring = function(self) return tostring(self.Callback):gsub(func, connection) end, __newindex = function(self, key, value) if key ~= enabled then error() end rawset(self, key, value) end }
+connectionBase = { __index = connectionBase, __tostring = function() return "Connection" end, __newindex = function(self, key, value) if key ~= "Enabled" then error() end rawset(self, key, value) end }
 local eventBase = {
     Connect = function(self, func)
         local connection = smt({ Callback = func, Connected = true, Enabled = true, Parent = self }, connectionBase)
@@ -196,21 +184,13 @@ local eventBase = {
         return con
     end,
     Wait = function(self)
-        local thread = running()
         local result
-
         self:Once(function(...)
             result = pack(...)
-
-            if thread and status(thread) == susp then
-                resume(thread)
-            end
+            quick:Fire()
         end)
 
-        while not result do
-            yield()
-        end
-
+        repeat quickEvent:Wait() until result
         return unpack(result, 1, result.n)
     end,
     Cleanup = function(self)
@@ -224,7 +204,7 @@ local eventBase = {
             end
         end
 
-        rawset(self, dirt, false)
+        rawset(self, "_Dirty", false)
     end,
 
     Fire = function(self, ...)
@@ -246,26 +226,24 @@ local eventBase = {
     end
 }
 
-eventBase = { __index = eventBase, __tostring = function(self) return tostring(self.Name) .. hash .. #self._Connections end, __newindex = function(self, key, value) if key ~= enabled then error() end rawset(self, key, value) end }
+eventBase = { __index = eventBase, __tostring = function() return "Event" end, __newindex = function(self, key, value) if key ~= "Enabled" then error() end rawset(self, key, value) end }
 local lib = setmetatable({
-    new = function(name)
+    new = function()
         return smt({
-            _Connections = { },
+            _Connections = {},
             _Dirty = false,
-            Enabled = true,
-            Name = name or "Event"
+            Enabled = true
         }, eventBase)
     end,
     RaceEvents = function(self, ...)
         local events = { ... }
-        if typeof(events[1]) == Table then
+        if typeof(events[1]) == "table" then
             events = events[1]
         end
 
         if #events == 0 then return end
         if #events == 1 then return events[1]:Wait() end
 
-        local thread = running()
         local result, winner
         local connections = { }
 
@@ -277,70 +255,63 @@ local lib = setmetatable({
 
                 winner = i
                 result = pack(...)
-                if thread and status(thread) == susp then
-                    resume(thread)
-                end
+                quick:Fire()
             end)
         end
 
-        while not result do
-            yield()
-        end
+        repeat quickEvent:Wait() until result
 
         insert(result, 1, winner)
         return unpack(result, 1, result.n + 1)
     end,
     RaceEventsWithTimeout = function(self, events, timeout)
         local timeoutEvent = self.new()
-        local racingEvents = { }
-        for i, event in events do
-            racingEvents[i] = event
-        end
-        racingEvents[#racingEvents + 1] = timeoutEvent
+        events[#events + 1] = timeoutEvent
 
         delay(timeout, timeoutEvent.Fire, timeoutEvent)
 
-        local racing = pack(self:RaceEvents(racingEvents))
+        local racing = pack(self:RaceEvents(events))
         local winner = remove(racing, 1)
         racing.n -= 1
 
-        return winner ~= #racingEvents, racing
+        return winner ~= #events, racing
     end
-}, freeze({
-    __call = function(self, ...)
-        return self.new(...)
-    end,
-    __index = function(self, index)
-        if index == clock then
-            local clock, fakeClock, deferClock = self.new(), self.new(), self.new()
-            local race = self.RaceEvents
-            local rs = game:GetService("RunService")
-            local r1, r2, r3 = rs.RenderStepped, rs.Heartbeat, rs.Stepped
-            local last = tick()
-            local fire = clock.Fire
-
-            clock:Connect(function(isDefer, dontFire)
-                local current = tick()
-                fakeClock:Fire(current - last, isDefer)
-                last = current
-
-                if dontFire then return end
-
-                race(clock, r1, r2, r3)
-                fire(clock, false, false)
-                delay(0, fire, clock, false, true)
-            end)
-
-            rawset(self, index, fakeClock)
-            freeze(self)
-            fire(clock, false)
-
-            return fakeClock
-        end
-    end,
-}))
-
+}, freeze({ __call = function(self, ...) return self.new(...) end }))
 global[n] = lib
+
+local clock, fakeClock, deferClock = lib.new(), lib.new(), lib.new()
+local race = lib.RaceEvents
+local rs = game:GetService("RunService")
+local r1, r2, r3 = rs.RenderStepped, rs.Heartbeat, rs.Stepped
+local last = tick()
+local fire = clock.Fire
+local maxDefer = 2
+
+clock:Connect(function(isDefer, dontFire)
+    local current = tick()
+    fakeClock:Fire(current - last, isDefer)
+    last = current
+
+    if dontFire then return end
+
+    race(clock, r1, r2, r3)
+    fire(clock, false, false)
+    delay(0, fire, clock, false, true)
+
+    for i = 1, maxDefer do
+        defer(fire, deferClock)
+        deferClock:Wait()
+
+        if i <= 3 or i == 10 or i == maxDefer then
+            fire(clock, true, true)
+        end
+    end
+end)
+
+rawset(lib, "Clock", fakeClock)
+freeze(lib)
+fire(clock, false)
+
 return lib
     end;
 
@@ -616,11 +587,8 @@ local cam = workspace.CurrentCamera
 local f = 50
 local myPos = cam and cam.CFrame or CFrame.new()
 local target
-local espCache = { }
 
 game:GetService("RunService").Stepped:Connect(function()
-    if next(espCache) == nil then return end
-
     local currentTick = tick()
     time += (currentTick - lastTick) * base.RGBSpeed
     lastTick = currentTick
@@ -654,14 +622,19 @@ game:GetService("RunService").Stepped:Connect(function()
     myPos = plr and plr.Character and plr.Character:GetPivot().Position or cam and cam.CFrame.Position or myPos
 end)
 
+local espCache = { }
+
+local lastDelta = 0
+game:GetService("RunService").RenderStepped:Connect(function(dt)
+    lastDelta = dt
+end)
+
 task.spawn(function()
     local wait = task.wait
 
-    while wait(1 / 30) do
-        if next(espCache) ~= nil then
-            for _, v in espCache do
-                refresh(v)
-            end
+    while wait(math.max(lastDelta * 1.5, 1 / 30)) do
+        for _, v in espCache do
+            refresh(v)
         end
     end
 end)
