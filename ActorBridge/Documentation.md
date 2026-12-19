@@ -27,18 +27,20 @@ bridge.Event:Connect(function(message, extra)
 end)
 
 -- Bootstrap the matching bridge inside the Actor context.
-run_on_actor(actor, [[
-    local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
-    local ActorBridge = util:ActorBridge()
-    local actorBridge = ActorBridge.new(...)
+local actorSource = [[
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+local ActorBridge = util:ActorBridge()
+local actorBridge = ActorBridge.new(...)
 
-    actorBridge.Event:Connect(function(message, data)
-        print("From client:", message, data)
-    end)
+actorBridge.Event:Connect(function(message, data)
+    print("From client:", message, data)
+end)
 
-    actorBridge:AwaitConnection()
-    actorBridge:Fire("Ready")
-]], bridge.ID)
+actorBridge:AwaitConnection()
+actorBridge:Fire("Ready")
+]]
+
+run_on_actor(actor, actorSource, bridge.ID)
 
 bridge:AwaitConnection()
 bridge:Fire("Start", { Count = 5 })
