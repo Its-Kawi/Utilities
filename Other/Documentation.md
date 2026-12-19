@@ -29,7 +29,7 @@ end
 ```lua
 print(Other:Smart("helloWorld"))       -- Hello World
 print(Other:Smart("HTTPRequest"))      -- HTTP Request
-print(Other:Smart("player_level42"))   -- Player level 42
+print(Other:Smart("playerLevel42"))    -- Player Level 42
 ```
 
 `Smart(str)` attempts to split words at capitalization, punctuation/special-character, and letter/number boundaries, then capitalizes the first character. It is a heuristic formatter, not a full natural-language tokenizer.
@@ -41,7 +41,7 @@ local source = Color3.fromRGB(255, 80, 20)
 local rotated = Other:RotateColor(source)
 ```
 
-`RotateColor(color, pattern?)` builds a new Color3 by assigning source channels in the requested order. The default pattern is `{ "G", "B", "R" }`. Custom patterns should contain the channel names `"R"`, `"G"`, and `"B"` in the desired order.
+`RotateColor(color, pattern?)` currently returns the same channel values with the default pattern `{ "G", "B", "R" }`. In the checked-in implementation, each listed channel is copied back to the same named channel, so changing the order does not actually rotate RGB values. A custom pattern that omits a channel can leave a missing component and cause an invalid Color3 construction.
 
 ## Rich text helpers
 
