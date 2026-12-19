@@ -72,7 +72,7 @@ The module computes an effective accuracy from both `Accuracy` and `AccuracyMini
 
 ## Keyboard layout limitations
 
-The internal layout covers the characters explicitly listed in the source: a US-style set of letters, digits, punctuation, space, and newline. It does not implement a general keyboard layout or arbitrary Unicode input. Characters outside the mapping can resolve to the fallback position and may produce a null character rather than the intended symbol.
+The internal layout covers the characters explicitly listed in the source: a US-style set of letters, digits, punctuation, space, and newline. It does not implement a general keyboard layout or arbitrary Unicode input. Characters outside the mapping resolve to a fallback keyboard position, so they may be replaced by an unrelated key rather than preserved.
 
 The function runs its timing loop in the calling thread, while callbacks are spawned separately. Run it from a task/thread that is safe to yield.
 
