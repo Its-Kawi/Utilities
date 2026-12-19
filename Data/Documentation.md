@@ -1,209 +1,140 @@
-# DataLibrary
+# Data
 
-**DataLibrary** is a lightweight messaging library for Roblox exploit environments. It lets scripts communicate through named channels, send data to other users, receive messages, and handle raw string messages without building the communication system yourself.
+**Data** is a named-channel messaging module. A channel can send structured values or raw strings and expose events for incoming messages.
 
-The source is obfuscated, so this documentation covers the public API rather than its internal implementation.
+> **Source note:** `Data/Main.lua` is obfuscated. The examples below describe the public API currently documented for this build; details that cannot be inspected directly are identified as backend- or environment-dependent.
 
-## Requirements
-
-- A Roblox exploit environment that supports `loadstring`, `game:HttpGet`, and the required HTTP functionality.
-- WebSocket support is recommended for more responsive message delivery. HTTP polling is used as a fallback.
-
-**Important:** This library is designed for exploit environments and is not intended to run as a normal Roblox Studio ModuleScript.
-
-## Loading the Library
+## Load
 
 ```lua
-local DataLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Data/Main.lua"))()
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+
+local Data = util:Data()
 ```
 
-The library is cached globally, so loading it again in the same environment returns the existing instance.
+The module is also available as [Main.lua](Main.lua) for direct loading. Using the shared loader is preferable when the rest of the Utilities repository is already initialized.
 
-## Creating a Channel
+## Create or retrieve a channel
 
-Channels organize communication. Scripts using the same channel name can communicate through that channel.
+A channel name is the key used by scripts that need to communicate. Both sides must use the same name.
 
 ```lua
-local Channel = DataLib.new("MyChannel")
+local channel = Data.new("MyChannel")
+
+-- Retrieve the local channel object by name.
+-- If it is not cached in this environment, it is created.
+local sameChannel = Data.get("MyChannel")
 ```
 
-Each channel provides methods for sending messages and events for receiving them.
-Channel properties:
-| Property | Description |
-|---|---|
-| `.Enabled` | Allows/Disallows channel's listening events to be fired |
-| `.Ping` (read only) | Channel's ping value |
-| `.ChannelName` (read only) | Channel's name ("MyChannel" as in the example) |
-| `.Disconnected` (read only) | True when `:Disconnect()` was called on the channel |
-| `.HTTPMode` (read only) | If channel uses HTTP mode |
-| `.WebSocketMode` (read only) | If channel uses WebSocket mode |
+`Data.fromExisting("MyChannel")` is an alias for retrieving a channel by name.
 
-Channel events:
-| Event | Description |
-|---|---|
-| `.OnMessage(data : any, sender : Player?, message : { ... })` | Being fired when a channel recieves a message |
-| `.OnMessageRaw(data : string, sender : Player?, message : { ... })` | Being fired when a channel recieves a raw message |
-| `.MessageReceived(message : { ... })` | Being fired when a channel recieves raw/normal message |
-| `.Disconnecting()` | Being fired when `:Disconnect()` been called on a channel |
-Events act like normal Roblox events which use `:Connect():Disconnect()`, `:Once()` and etc.
+## Send messages
 
-Channel methods:
-| Method | Description |
-|---|---|
-| `:Disconnect()` | `:Disconnect()` does not delete the remote channel. It disconnects the local listener, stops further message event delivery, and resets the channel's ping value to `-1`. |
-
-## Sending Messages
-### Send structured data
-
-Use `Send()` to send data supported by the library's serializer.
+Use `:Send()` for values handled by the module's serializer. Use `:SendRaw()` when the payload is already a string.
 
 ```lua
-Channel:Send({
-    Action = "Update",
-    Value = 100
+channel:Send({
+    Type = "Notice",
+    Text = "Hello from this client",
+    Count = 3,
 })
+
+channel:SendRaw("ready")
 ```
 
-### Send raw strings
-
-Use `SendRaw()` to send a plain string without passing it through the structured serializer.
+Both methods accept an optional recipient after the payload. The recipient may be a Roblox `Player` or an encoded target string.
 
 ```lua
-Channel:SendRaw("Hello, world!")
+channel:Send({ Type = "PrivateNotice" }, targetPlayer)
+channel:SendRaw("private text", targetPlayer)
 ```
 
-Raw messages must be strings. They still pass through the library's message encoding process.
+With no target, the library sends without an explicit recipient restriction. Do not assume that channel names or encoded IDs make messages private or authenticated.
 
-### Send to a specific player
+## Send method variants
 
-Both methods accept an optional target player or encoded target string.
+| Method | Intended behavior |
+| --- | --- |
+| `:Send(data, target?)` | Sends a structured value through the normal send path. |
+| `:SendAsync(data, target?)` | Retries structured sends until a send succeeds. |
+| `:SendAsyncUnsafe(data, target?)` | Makes one structured-send attempt without the retry loop. |
+| `:SendRaw(text, target?)` | Sends a raw string through the normal send path. |
+| `:SendRawAsync(text, target?)` | Retries raw-string sends until a send succeeds. |
+| `:SendRawAsyncUnsafe(text, target?)` | Makes one raw-send attempt without the retry loop. |
 
-```lua
-Channel:Send("Hello!", targetPlayer)
-```
+The retrying variants can keep waiting while the remote service is unavailable. Use them only when that retry behavior is appropriate for the calling task.
 
-When no target is specified, the message is sent without a specific recipient restriction.
+## Receive messages
 
-### Send methods
-
-| Method | Description |
-|---|---|
-| `:Send(data, target?)` | Sends structured data through the library's asynchronous wrapper. |
-| `:SendAsync(data, target?)` | Retries until the structured message sends successfully. |
-| `:SendAsyncUnsafe(data, target?)` | Attempts one structured send without retrying. |
-| `:SendRaw(str, target?)` | Sends a raw string through the library's asynchronous wrapper. |
-| `:SendRawAsync(str, target?)` | Retries until the raw message sends successfully. |
-| `:SendRawAsyncUnsafe(str, target?)` | Attempts one raw send without retrying. |
-
-The retrying asynchronous methods can wait indefinitely if the backend remains unavailable.
-
-`SendAsync()` and `SendRawAsync()` return `true` and the total elapsed time in seconds after successfully sending. Their timing includes send attempts and retry delays.
-
-The single-attempt methods return a success status and the elapsed time for the attempt, except when sending is disabled, in which case `TrySend()` returns `false`.
-
-## Receiving Messages
-
-Use `OnMessage` for structured messages and `OnMessageRaw` for raw strings.
+Connect to `OnMessage` for structured values and `OnMessageRaw` for raw strings. Each event callback receives the payload, the resolved sender when available, and the complete message record.
 
 ```lua
-Channel.OnMessage:Connect(function(data, sender, message)
-    print("Received:", data)
-    print("Sender:", sender)
+channel.OnMessage:Connect(function(data, sender, message)
+    print("Structured payload:", data)
+    print("Sender:", sender and sender.Name or "unknown")
+    print("Message id:", message.MessageId)
 end)
 
-Channel.OnMessageRaw:Connect(function(data, sender, message)
-    print("Raw message:", data)
+channel.OnMessageRaw:Connect(function(text, sender, message)
+    print("Raw payload:", text)
 end)
 ```
 
-The callbacks receive:
-
-- `data` — The decoded message content.
-- `sender` — The corresponding Roblox `Player`, when available.
-- `message` — The complete message information table.
-
-A sender may be `nil` if the corresponding player cannot be resolved.
-
-### Complete message information
-
-| Field | Description |
-|---|---|
-| `Hash` | Encoded sender identifier. |
-| `Sender` | Resolved `Player`, if available. |
-| `IsServerMessage` | Whether the message originated from the server. |
-| `Message` | Decoded message content. |
-| `Text` | Alias for `Message`. |
-| `Timestamp` | Timestamp supplied by the backend. |
-| `Took` | Computed message timing value, in seconds. |
-| `MessageId` | Message identifier. |
-| `IsRaw` | Whether the message is a raw string. |
-| `ViaHTTP` | Whether the message arrived through HTTP polling. |
-| `ChannelName` | Name of the channel. |
-
-### Receiving the complete message
-
-Use `MessageReceived` when you need the complete message table instead of separate callback arguments.
+Use `MessageReceived` when one callback should receive both structured and raw message records:
 
 ```lua
-Channel.MessageReceived:Connect(function(message)
-    print("Channel:", message.ChannelName)
-    print("Content:", message.Text)
-    print("Sender:", message.Sender)
-    print("Timing:", message.Took)
+channel.MessageReceived:Connect(function(message)
+    print(message.ChannelName, message.Text, message.IsRaw)
 end)
 ```
 
-`MessageReceived` fires for both structured and raw messages, provided the channel is enabled.
+The message record contains fields such as `Hash`, `Sender`, `IsServerMessage`, `Message`, `Text`, `Timestamp`, `Took`, `MessageId`, `IsRaw`, `ViaHTTP`, and `ChannelName`. A sender can be `nil` when it cannot be resolved to a local `Player`.
 
-## Existing Channels
+## Channel state and configuration
 
-Use `get()` or `fromExisting()` to retrieve a channel by name. If the channel is not already cached locally, the library creates it.
+| Member | Meaning |
+| --- | --- |
+| `.Enabled` | Enables or suppresses delivery of the channel's listening events. |
+| `.Ping` | Read-only timing value reported by the channel. |
+| `.ChannelName` | Read-only channel name. |
+| `.Disconnected` | Read-only state set after local disconnection. |
+| `.HTTPMode` | Read-only indicator that HTTP transport is being used. |
+| `.WebSocketMode` | Read-only indicator that WebSocket transport is being used. |
+| `:Disconnect()` | Disconnects this local channel listener and stops further message-event delivery. |
 
-```lua
-local Channel = DataLib.get("MyChannel")
+`Disconnect()` does not delete the remote channel. Call it when the local script no longer needs to receive messages.
 
--- Equivalent:
-local Channel = DataLib.fromExisting("MyChannel")
-```
+The library-level settings include:
 
-These methods are useful when multiple parts of a script need to access the same channel.
-
-## Library Properties
-
-| Property | Description |
-|---|---|
-| `DataLib.PollingSpeed` | HTTP polling interval in seconds. Must be greater than `0`. Default: `0.35`. |
-| `DataLib.Ping` | Latest library timing value, in seconds. Starts at `-1`. |
-| `DataLib.DisableWebSockets` | Disables WebSocket connections when set to `true`. |
-
-Example:
-
-```lua
-DataLib.PollingSpeed = 1
-DataLib.DisableWebSockets = true
-```
-
-A lower polling interval can improve HTTP message responsiveness but increases request frequency. WebSockets are generally preferable when available.
-
-`DataLib.Ping` may reflect the duration of an HTTP polling operation or the timing value calculated when a message is received.
-
-## Player Validation
-
-`DataLib:Validate()` checks whether a Roblox user ID matches an encoded player identifier.
+| Setting | Meaning |
+| --- | --- |
+| `Data.PollingSpeed` | HTTP polling interval in seconds; the documented default is `0.35`. |
+| `Data.Ping` | Latest library-level timing value. |
+| `Data.DisableWebSockets` | Set to `true` to disable WebSocket connections and use the available HTTP path. |
 
 ```lua
-local valid = DataLib:Validate(userId, hash)
+Data.PollingSpeed = 0.5
+Data.DisableWebSockets = true
 ```
 
-Returns `true` if the identifier matches, otherwise `false`.
+A shorter polling interval increases request frequency. WebSocket support depends on the execution environment and remote service.
 
-## Notes
+## Validate a player identifier
 
-- Channel names should be consistent between communicating scripts.
-- Structured messages must contain data supported by the library's serializer.
-- Raw messages must be strings and bypass the structured serializer.
-- The retrying send methods can wait indefinitely if sending never succeeds.
-- WebSocket availability depends on the executor environment.
-- Message delivery depends on the remote backend and network connectivity.
-- The library caches generated message payloads internally. Avoid assuming that changing the target or message type while reusing the same data value will always generate a fresh payload in this version.
-- Obfuscation does not replace server-side access controls. Do not treat channel names or encoded identifiers as authentication, or assume messages are private or trusted.
+```lua
+local isValid = Data:Validate(userId, encodedHash)
+```
+
+This checks whether the supplied user ID matches the encoded player identifier and returns a boolean.
+
+## Practical checklist
+
+1. Use the same channel name on both communicating sides.
+2. Connect listeners before expecting incoming messages.
+3. Keep structured payloads to values supported by the library's serializer; use `:SendRaw()` for plain strings.
+4. Handle a missing `sender` and do not trust incoming fields without validating them.
+5. Disconnect local listeners when they are no longer needed.
+
+The transport and delivery behavior depends on the remote backend, network availability, and the APIs exposed by the current environment. This module is not a secure messaging or authentication system.
+
+**Source:** [Main.lua](Main.lua)
