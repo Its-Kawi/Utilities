@@ -1,6 +1,6 @@
 # Physics
 
-**Physics** provides physics/property utilities for Roblox instances, including property spoofing helpers.
+**Physics** provides property-spoofing helpers for Roblox instances and the local player's character.
 
 ## Load
 
@@ -10,18 +10,32 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 local Physics = util:Physics()
 ```
 
-## Public interface
+## Spoofer API
 
-The module exposes:
+The spoofer methods are members of `Physics.Spoofer`, not the top-level `Physics` table.
 
-- `Physics:Spoof(object)` — creates a property-spoofer proxy for an object.
-- `Physics:SpoofPlayer()` — creates a player/character-related spoofer.
-- Spoofer lifecycle methods including `Set()`, `Restore()`, and `Unlink()`.
+```lua
+local spoofer = Physics.Spoofer:Spoof(workspace.Part)
+spoofer.CFrame = CFrame.new(0, 5, 0)
+spoofer:Set()
 
-The module also tracks character updates internally. The precise properties and behavior supported by each spoofer are implementation-defined; review [Main.lua](Main.lua) before use.
+-- Restore the captured values after spoofing.
+spoofer:Restore()
+spoofer:Unlink()
+```
+
+- `Physics.Spoofer:Spoof(object)` creates a spoofer for an instance.
+- `Physics.Spoofer:SpoofPlayer()` enables and returns the library's local-character spoofer.
+- `spoofer:Set()` applies the configured property overrides while saving values for restoration.
+- `spoofer:Restore()` restores the saved values.
+- `spoofer:Unlink()` removes the spoofer from the library's update queue.
+- `Physics.Spoofer.Enabled` enables or disables the update loop.
+- `Physics.Spoofer.AdjustCamera` controls the camera adjustment behavior for the player spoofer.
+
+The spoofer proxy exposes configurable properties through its property table; review [Main.lua](Main.lua) for the exact behavior and supported values. This module changes live character physics and should be tested carefully in an appropriate environment.
 
 ## Related module: Desync
 
-The loader also registers `Desync`, sourced from [Desync.lua](Desync.lua). Load it with `util:Desync()`. It is a separate physics-related module and is not the same as `Physics`.
+The loader also registers `Desync`, sourced from [Desync.lua](Desync.lua). Load it with `util:Desync()`. It is a separate module, not a member of the `Physics` return table.
 
 **Sources:** [Main.lua](Main.lua), [Desync.lua](Desync.lua)
