@@ -66,7 +66,7 @@ With no events, it returns nothing. With one event, it returns that event's `:Wa
 
 ### RaceEventsWithTimeout
 
-`Event:RaceEventsWithTimeout(events, timeout)` adds a timeout event to the supplied events array and races them. It returns a boolean indicating whether a non-timeout event won, followed by the winning event's result values.
+`Event:RaceEventsWithTimeout(events, timeout)` adds a timeout event to the supplied events array and races them. It returns a boolean indicating whether a non-timeout event won, followed by a packed table containing the winning event's arguments (with an `n` field recording the argument count).
 
 **Note:** The implementation appends the timeout event to the input array, so pass a fresh array if you need to preserve your original list.
 
