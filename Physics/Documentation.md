@@ -1,6 +1,6 @@
 # Physics
 
-**Physics** provides property-spoofing helpers for Roblox instances and the local player's character.
+**Physics** provides property spoofers for Roblox BaseParts and a player-character spoofer. The module runs a loop that applies configured values and later restores the captured values.
 
 ## Load
 
@@ -10,32 +10,81 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 local Physics = util:Physics()
 ```
 
-## Spoofer API
-
-The spoofer methods are members of `Physics.Spoofer`, not the top-level `Physics` table.
+## Create a spoofer for a part
 
 ```lua
 local spoofer = Physics.Spoofer:Spoof(workspace.Part)
+
 spoofer.CFrame = CFrame.new(0, 5, 0)
+spoofer.Velocity = Vector3.new(0, 10, 0)
 spoofer:Set()
 
--- Restore the captured values after spoofing.
+-- Restore the values captured before Set:
 spoofer:Restore()
+
+-- Remove it from the automatic update queue when finished:
 spoofer:Unlink()
 ```
 
-- `Physics.Spoofer:Spoof(object)` creates a spoofer for an instance.
-- `Physics.Spoofer:SpoofPlayer()` enables and returns the library's local-character spoofer.
-- `spoofer:Set()` applies the configured property overrides while saving values for restoration.
-- `spoofer:Restore()` restores the saved values.
-- `spoofer:Unlink()` removes the spoofer from the library's update queue.
-- `Physics.Spoofer.Enabled` enables or disables the update loop.
-- `Physics.Spoofer.AdjustCamera` controls the camera adjustment behavior for the player spoofer.
+The `Spoof()` constructor expects an Instance with `CFrame`, `AssemblyLinearVelocity`, and `AssemblyAngularVelocity` properties (normally a BasePart). It returns a proxy object tracked by the module.
 
-The spoofer proxy exposes configurable properties through its property table; review [Main.lua](Main.lua) for the exact behavior and supported values. This module changes live character physics and should be tested carefully in an appropriate environment.
+## Spoofer properties
+
+| Property | Meaning |
+| --- | --- |
+| `Object` | The BasePart being modified. Assigning a non-Instance clears it. |
+| `Enabled` | Enables this individual spoofer; defaults to true. |
+| `CFrame` | CFrame value to apply instead of the part's current CFrame. |
+| `OffsetCFrame` | CFrame multiplied after the selected CFrame. |
+| `Velocity` | Assembly linear velocity override. |
+| `OffsetVelocity` | Vector3 added to the selected linear velocity. |
+| `RotVelocity` | Assembly angular velocity override. |
+| `OffsetRotVelocity` | Vector3 added to the selected angular velocity. |
+
+The implementation adds small random offsets while applying values. The configured properties are read from the proxy; setting `CFrame`, `Velocity`, or the other override fields does not directly set the object's property until the spoofer runs or you call `:Set()`.
+
+## Player spoofer
+
+`Physics.Spoofer:SpoofPlayer()` enables and returns the module's shared local-player spoofer.
+
+```lua
+local playerSpoofer = Physics.Spoofer:SpoofPlayer()
+playerSpoofer.CFrame = CFrame.new(0, 8, 0)
+playerSpoofer.Enabled = true
+```
+
+The player spoofer follows the local character's HumanoidRootPart as characters spawn and despawn.
+
+## Module-level controls and events
+
+| Member | Description |
+| --- | --- |
+| `Physics.Spoofer.Enabled` | Master switch for the automatic spoof/restore loop. |
+| `Physics.Spoofer.AdjustCamera` | Enables the player-spoofer camera adjustment behavior. |
+| `Physics.Spoofer.Objects` | Array of tracked spoofer proxies. |
+| `Physics.Spoofer.BeforeSpoofing` | Event fired before the module applies the queued spoofers. |
+| `Physics.Spoofer.AfterSpoofing` | Event fired after the apply pass. |
+| `Physics.Spoofer.AfterSpoofCycle` | Event fired after the restore phase. |
+
+Each spoofer also has `BeforeSet`, `AfterSet`, `BeforeRestore`, and `AfterRestore` events.
+
+```lua
+playerSpoofer.BeforeSet:Connect(function()
+    print("Applying player spoof")
+end)
+```
+
+## Lifecycle guidance
+
+- Set `spoofer.Enabled = false` to keep a tracked spoofer from being applied.
+- Call `:Restore()` before removing a spoofer when you need its captured values restored.
+- Call `:Unlink()` to remove it from the module's update queue.
+- Set `Physics.Spoofer.Enabled = false` to stop the automatic update loop for all queued spoofers.
+
+This module modifies live physics properties and depends on Roblox client execution timing. Network ownership and server-side simulation determine what other clients or the server observe; local property changes are not a guarantee of replicated movement.
 
 ## Related module: Desync
 
-The loader also registers `Desync`, sourced from [Desync.lua](Desync.lua). Load it with `util:Desync()`. It is a separate module, not a member of the `Physics` return table.
+Desync is a separate loader module, not a member of the Physics return table. Load it using `util:Desync()`; see [Desync.lua](Desync.lua) for its source. Its public settings include `Enabled`, `Delay`, `RandomLagTime`, `Show`, `DontResetValues`, `ClearHistoryOnDeath`, `OverrideVelocity`, and `OverrideRotVelocity`.
 
 **Sources:** [Main.lua](Main.lua), [Desync.lua](Desync.lua)
