@@ -1,6 +1,6 @@
 # Other
 
-**Other** is a collection of general-purpose Roblox Luau helpers, including string formatting, rich-text utilities, color effects, and character iteration.
+**Other** is a collection of string, rich-text, color, and UTF-8 helpers for Roblox Luau.
 
 ## Load
 
@@ -10,17 +10,86 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 local Other = util:Other()
 ```
 
-## Public helpers
+All examples below use the colon syntax because these functions are defined as methods on the returned library table.
 
-- `Smart(str)` — formats text by inserting spaces at likely word boundaries and normalizing spacing.
-- `GetCharacters(str)` — returns the UTF-8 characters in a string as an array.
-- `RotateColor(color, pattern?)` — reorders the RGB channels using the supplied channel pattern; defaults to `{ "G", "B", "R" }`.
-- `RichPaint(text, color3)` — escapes rich-text-sensitive characters and wraps the text in a rich-text color tag.
-- `RichGradient(text, c1, c2, offset?)` — creates per-character rich-text color tags interpolated between two colors.
-- `RGBGradient(str, offset, speed?, saturation?, value?, mirror?)` — generates a rich-text gradient using HSV colors.
-- `RichEscape(text)` — escapes characters that have special meaning in Roblox rich text.
-- `Memoize(fn, skipFirst?)` — currently returns the supplied function unchanged; the memoization implementation is disabled in this source version.
+## Split text into UTF-8 characters
 
-Color arguments use Roblox `Color3` values. Refer to [Main.lua](Main.lua) for exact argument behavior and implementation details.
+```lua
+local characters = Other:GetCharacters("café")
+
+for index, character in characters do
+    print(index, character)
+end
+```
+
+`GetCharacters(str)` returns an array containing each UTF-8 codepoint as a string. This is useful when you need to process text by character rather than by byte.
+
+## Format identifier-like text
+
+```lua
+print(Other:Smart("helloWorld"))       -- Hello World
+print(Other:Smart("HTTPRequest"))      -- HTTP Request
+print(Other:Smart("player_level42"))   -- Player level 42
+```
+
+`Smart(str)` attempts to split words at capitalization, punctuation/special-character, and letter/number boundaries, then capitalizes the first character. It is a heuristic formatter, not a full natural-language tokenizer.
+
+## Color channel rotation
+
+```lua
+local source = Color3.fromRGB(255, 80, 20)
+local rotated = Other:RotateColor(source)
+```
+
+`RotateColor(color, pattern?)` builds a new Color3 by assigning source channels in the requested order. The default pattern is `{ "G", "B", "R" }`. Custom patterns should contain the channel names `"R"`, `"G"`, and `"B"` in the desired order.
+
+## Rich text helpers
+
+These functions return strings containing Roblox RichText tags. Set `TextLabel.RichText = true` (or the matching text object's RichText property) when displaying the result.
+
+```lua
+label.RichText = true
+
+label.Text = Other:RichPaint(
+    "Important",
+    Color3.fromRGB(255, 100, 100)
+)
+
+label.Text = Other:RichGradient(
+    "Gradient text",
+    Color3.fromRGB(255, 80, 80),
+    Color3.fromRGB(80, 160, 255)
+)
+```
+
+| Function | What it returns |
+| --- | --- |
+| `RichEscape(text)` | Escapes `&`, angle brackets, quotes, apostrophes, and null characters for RichText. |
+| `RichPaint(text, color3)` | Escaped text wrapped in a single color `<font>` tag. |
+| `RichGradient(text, color1, color2, offset?)` | Each UTF-8 character wrapped in a color tag interpolated between two Color3 values. The offset shifts the gradient. |
+| `RGBGradient(text, offset, speed?, saturation?, value?, mirror?)` | Builds a gradient using HSV colors and the supplied animation offset. |
+
+Example for a changing RGB effect:
+
+```lua
+local RunService = game:GetService("RunService")
+
+RunService.RenderStepped:Connect(function()
+    label.Text = Other:RGBGradient(
+        "Rainbow",
+        os.clock(),
+        2,
+        1,
+        1,
+        false
+    )
+end)
+```
+
+`RGBGradient` requires a numeric `offset`; optional `speed`, `saturation`, and `value` default to 2, 1, and 1. The `mirror` flag changes the two hue endpoints.
+
+## Memoize helper
+
+`Other:Memoize(fn, skipFirst?)` currently returns `fn` unchanged. The cache implementation is commented out in this source version, so this method does not memoize calls.
 
 **Source:** [Main.lua](Main.lua)
