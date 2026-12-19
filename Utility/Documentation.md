@@ -1,29 +1,57 @@
 # Utility Loader
 
-This directory contains the main loader for the **Utilities** repository. `Main.lua` initializes the utility environment, downloads and loads the registered modules, and provides a shared interface for module access and HTTP requests.
+`Utility/Main.lua` is the entry point for the repository. It creates the shared `QKUtil` object, downloads registered modules, caches their source, and exposes HTTP helpers.
 
-## Quick start
-
-Load the entry point in a Roblox environment that supports `loadstring` and the required executor APIs:
+## Load the utility
 
 ```lua
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
-
--- Load a module through the loader.
-local Event = util:Event()
-
--- Short aliases are supported too.
-local ESP = util:ESP()
-local Serializer = util:SS()
 ```
 
-The loader stores its main instance in the environment as `QKUtil`. If it has already been initialized, running `Main.lua` again returns that existing instance instead of creating another one.
+The loader stores the instance in the global environment under `QKUtil`. Running the loader again returns that existing instance.
 
-## Available modules
+The loader expects a Roblox Luau environment with `getfenv`, `loadstring`, `game`, `task`, `debug.info`, and `HttpService` / `EncodingService`. Executor-provided HTTP and filesystem functions enable its request and disk-cache paths.
 
-Modules are loaded by name. Most are sourced from their own `Main.lua` file in the repository.
+## Load modules
 
-| Module | Source |
+The normal form is a colon call using the registered module name:
+
+```lua
+local Event = util:Event()
+local Serializer = util:SimpleSerializer()
+
+-- Aliases:
+local ESP = util:ESP() -- same module as ESPLib
+local Cursor = util:Cursor() -- same module as EditableCursor
+local Keys = util:Keys() -- same module as KeyEnums
+local SS = util:SS() -- same module as SimpleSerializer
+```
+
+You can also use `util:Load(name, ...)`:
+
+```lua
+local Event = util:Load("Event")
+local Typer = util:Load("Typer")
+```
+
+Module names are case-insensitive. Aliases are `ESP` → `ESPLib`, `Cursor` → `EditableCursor`, `Keys` → `KeyEnums`, and `SS` → `SimpleSerializer`.
+
+The loader caches module functions and their returned values. Repeated calls normally return the cached module result rather than creating a new library instance.
+
+## Compile without immediately executing
+
+`util:Download(name)` returns a compiled function for the requested module. Call that function to execute the module:
+
+```lua
+local loadEvent = util:Download("Event")
+local Event = loadEvent()
+```
+
+Use this when you need to separate fetching/compilation from execution. The loader retries module downloads that fail transiently; an unavailable module can therefore keep retrying while the loader is trying to resolve it.
+
+## Registered modules
+
+| Name | Source file |
 | --- | --- |
 | `Data` | [Data/Main.lua](../Data/Main.lua) |
 | `ESPLib` | [ESPLib/Main.lua](../ESPLib/Main.lua) |
@@ -40,57 +68,13 @@ Modules are loaded by name. Most are sourced from their own `Main.lua` file in t
 | `Desync` | [Physics/Desync.lua](../Physics/Desync.lua) |
 | `UI` | [Fire-Library QuickLoader](https://github.com/Its-Kawi/Fire-Library) |
 
-### Module aliases
+`Desync` and `UI` are URL-backed entries rather than ordinary folders with a `Main.lua` module in this repository.
 
-These shortcuts resolve to the corresponding module names:
+## HTTP helpers
 
-| Alias | Module |
-| --- | --- |
-| `ESP` | `ESPLib` |
-| `Cursor` | `EditableCursor` |
-| `Keys` | `KeyEnums` |
-| `SS` | `SimpleSerializer` |
+All HTTP helpers use colon syntax.
 
-Module-name lookup is case-insensitive.
-
-## Loader API
-
-All methods below are called with the colon syntax (`:`).
-
-| Member | Description |
-| --- | --- |
-| `util:Load(name, ...)` | Loads a registered module and forwards the supplied arguments. When passed an HTTP URL, fetches and executes the returned Lua source instead. |
-| `util:Download(name)` | Returns the compiled loader function for a module. Call the returned function to execute the module. |
-| `util:DeleteCache()` | Deletes the loader's on-disk cache and the cached Fire Library file. It does not reset modules already running in the current environment. |
-| `util:HttpGet(url, headers?, retry?)` | Performs a GET request and returns `body, success, statusCode`. Successful responses are cached for up to four hours. |
-| `util:HttpGetAsync(url, headers?, retry?)` | Performs a GET request through the timeout-aware worker. |
-| `util:HttpPost(url, body, headers?, retry?)` | Performs a POST request and returns `body, success, statusCode`. |
-| `util:HttpPostAsync(url, body, headers?, retry?)` | Performs a POST request through the timeout-aware worker. |
-| `util:CallWithTimeout(fn, timeout, ...)` | Runs a function in a spawned task and waits up to the specified timeout. |
-| `Utility.Modules` | Frozen list of registered module names. |
-| `Utility.Utils` | Alias for `Utility.Modules`. |
-| `Utility.Utililites` | Legacy misspelled alias for `Utility.Modules`. |
-| `Utility.Debug` | Debug settings table. `ShowTimeoutWarnings` controls timeout warning output. |
-
-### Loading modules
-
-Use the module name as a method to load and retrieve its result:
-
-```lua
-local Data = util:Data()
-local Event = util:Load("Event")
-```
-
-For direct control over compilation and execution, use `Download`:
-
-```lua
-local loadEvent = util:Download("Event")
-local Event = loadEvent()
-```
-
-The loader caches module results in memory, so subsequent calls for the same module return the cached result.
-
-### HTTP requests
+### GET
 
 ```lua
 local body, success, statusCode = util:HttpGet(
@@ -99,37 +83,91 @@ local body, success, statusCode = util:HttpGet(
 )
 
 if success then
-    print(statusCode, body)
+    print("HTTP", statusCode)
+    print(body)
+else
+    warn("GET failed:", statusCode, body)
 end
+```
 
-local response, posted, postStatus = util:HttpPost(
+`HttpGet(url, headers?, retry?)` returns `body, success, statusCode`. GET responses are cached using the URL and request headers as the cache key; successful responses are retained for up to four hours. When a cached response exists, the loader can return it immediately while refreshing it in the background.
+
+`HttpGetAsync(url, headers?, retry?)` performs the request through the timeout-aware worker and can be used when you do not want the cached `HttpGet` path.
+
+### POST
+
+```lua
+local body, success, statusCode = util:HttpPost(
     "https://example.com/submit",
     "example payload",
     { ["Content-Type"] = "text/plain" }
 )
+
+if not success then
+    warn("POST failed:", statusCode, body)
+end
 ```
 
-The optional headers table can include `Timeout`; the loader reads that value as the request timeout. The GET cache uses the URL and request headers as its key and expires entries after four hours. POST requests are not cached. The optional retry argument controls whether and how failed requests are retried.
+`HttpPost(url, body, headers?, retry?)` returns the same three values as GET. POST results are not cached. `HttpPostAsync()` uses the timeout-aware worker.
 
-## Caching and initialization
+### Headers, timeout, and retry
 
-- The main loader instance is reused through the global `QKUtil` key.
-- Downloaded module source is cached under `QUtil/Utilities/`, with cache timestamps under `QUtil/Cache/`.
-- HTTP GET responses are persisted in `QUtil/HTTPCache` and expire after four hours.
-- The loader starts downloading registered modules in the background. `Event`, `Typer`, `Other`, `Fire`, `KeyEnums`, `SimpleSerializer`, and `WordList` are also preloaded.
-- `util:DeleteCache()` removes the on-disk loader cache and the cached `FireLibrary/Library.lua` file so that it can be fetched again.
+- The optional headers table is forwarded to the request implementation.
+- A numeric `headers.Timeout` value sets the request timeout; the loader removes that helper field before sending the remaining headers.
+- The default timeout is about 3.5 seconds for async GET and 5 seconds for async POST.
+- `retry` can be a number of attempts or `true` for repeated attempts. With `true`, the retry loop can continue indefinitely while the request keeps failing.
 
-## Runtime requirements
+Use retrying requests only when an indefinite retry is acceptable for the calling task.
 
-This loader is intended for a Roblox environment with executor-style capabilities. It relies on Roblox services such as `HttpService` and `EncodingService`, as well as runtime features including:
+## Run a function with a timeout
 
-- `loadstring`, `getfenv`, `game`, and `debug.info`.
-- `task.spawn` / `task.wait` (or compatible `spawn` / `wait` functions).
-- An HTTP implementation through `request` / `http_request`, or Roblox's `game:HttpGet` and `game:HttpPost`.
-- File-system functions for persistent caching, when available (such as `writefile`, `readfile`, `makefolder`, `isfile`, and `listfiles`).
+```lua
+local result = util:CallWithTimeout(function(value)
+    return value * 2
+end, 2, 21)
 
-Some caching behavior is optional and depends on which file-system and HTTP functions the environment provides. This loader is not intended to run as an ordinary Roblox Script or LocalScript without those capabilities.
+print(result) -- 42
+```
+
+Signature: `util:CallWithTimeout(fn, timeout?, ...)`.
+
+The function runs in a spawned task. If it finishes within the timeout, its return values are returned. If it exceeds the timeout, the loader returns nil and can emit a warning when `util.Debug.ShowTimeoutWarnings` is enabled. The spawned function is not cancelled when the wait times out, so it may continue running.
+
+## Cache behavior
+
+The loader has several separate caches:
+
+- **Global loader instance:** stored as `QKUtil`.
+- **Compiled module source:** cached in memory and, when filesystem APIs are available, under `QUtil/Utilities/`.
+- **Module result:** cached in memory after the module function is executed.
+- **GET responses:** cached in memory and optionally persisted in `QUtil/HTTPCache` for up to four hours.
+- **Cache timestamps:** stored under `QUtil/Cache/`.
+
+The loader starts downloading registered modules in the background. It also executes selected modules as preloads: `Event`, `Typer`, `Other`, `Fire`, `KeyEnums`, `SimpleSerializer`, and `WordList`.
+
+## Clear the disk cache
+
+```lua
+util:DeleteCache()
+```
+
+This removes the `QUtil` on-disk cache folder and the cached `FireLibrary/Library.lua` file so they can be downloaded again. It does not unload modules already running in the current environment or reset their in-memory results.
+
+Filesystem caching is optional. The loader checks for functions such as `writefile`, `readfile`, `makefolder`, `isfile`, `isfolder`, and `listfiles`; without the required set, it can still use the available HTTP path but persistent cache features are unavailable.
+
+## Introspection and debug settings
+
+| Member | Description |
+| --- | --- |
+| `util.Modules` | Frozen array of registered module names. |
+| `util.Utils` | Alias for `util.Modules`. |
+| `util.Utililites` | Legacy misspelled alias for `util.Modules`. |
+| `util.Debug.ShowTimeoutWarnings` | Enables/disables warning output for timed-out calls. |
+
+The spelling `Utililites` is intentionally kept for compatibility with existing scripts.
 
 ## Security note
 
-`util:Load(url)` and the module downloader execute Lua source returned by the specified URL. Only load code from sources you trust.
+`util:Load(url)` compiles and executes the downloaded response as Lua code. Module downloads do the same for repository source files. A valid HTTP response is not proof that its code is safe. Only load URLs and repository revisions you trust.
+
+**Source:** [Main.lua](Main.lua)
