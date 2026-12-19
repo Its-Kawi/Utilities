@@ -1,6 +1,6 @@
 # ActorBridge
 
-**ActorBridge** provides communication helpers for Roblox Actors, including message/event bridging and synchronized table support.
+**ActorBridge** provides communication helpers for Roblox Actors, including event/message delivery, invocation handling, and synchronized-table support.
 
 ## Load
 
@@ -10,18 +10,31 @@ local util = (getfenv().getgenv or function() return _G end)().QKUtil or (functi
 local ActorBridge = util:ActorBridge()
 ```
 
-## Public interface
+## Create a bridge
 
-The module exposes a constructor:
+`ActorBridge.new(value)` accepts either a Roblox `Actor` instance or a string/number ID. An Actor instance creates the client-side bridge; a string or number creates the Actor-side bridge.
 
 ```lua
 local bridge = ActorBridge.new(actor)
+bridge.Event:Connect(function(message)
+    print(message)
+end)
+
+bridge:AwaitConnection()
+bridge:Fire("Hello from the other context")
 ```
 
-The bridge implementation supports event-style message delivery, invocation handling, connection state, and synchronized table creation. The main implementation is in [Main.lua](Main.lua); supporting Actor-side and Client-side code is in [Actor.lua](Actor.lua) and [Client.lua](Client.lua).
+## Public interface
 
-## Requirements
+- `ActorBridge.new(actorOrId)` — creates or retrieves a bridge.
+- `bridge.Event` — event fired when messages arrive.
+- `bridge:Fire(...)` — sends a message to the paired context.
+- `bridge:Invoke(...)` — sends an invocation and waits for the response.
+- `bridge.OnInvoke` — callback used to handle incoming invocations.
+- `bridge:AwaitConnection()` — yields until the bridge is connected and returns the bridge.
+- `bridge.Connected` — connection state.
+- `ActorBridge.newSyncedTable(bridge, initialTable?)` — creates or returns a synchronized table for a client-side bridge.
 
-This module relies on Roblox Actor functionality and environment-specific Actor execution support. Ensure the target environment provides the functions expected by the implementation before using it.
+The module requires Roblox Actor support and executor/environment-specific facilities for running code in Actor contexts. The client-side implementation also uses filesystem-backed message transport. Ensure the target environment provides the functions expected by the implementation.
 
 **Sources:** [Main.lua](Main.lua), [Actor.lua](Actor.lua), [Client.lua](Client.lua)
