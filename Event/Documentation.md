@@ -1,147 +1,87 @@
-# 📦 Event: High-Performance Event System for Roblox Lua
+# Event
 
-A lightweight, efficient, and robust event system designed for **performance**, **memory safety**, and **ease of use** in Roblox Lua. Built with automatic connection cleanup, async callback execution via `task.spawn`, and a blazing-fast `Wait()` implementation.
+A lightweight event library for Roblox Luau. It provides event objects, connection objects, one-shot listeners, yielding waits, and helpers for racing multiple events.
 
-> ✅ **No memory leaks** | ✅ **No main-thread blocking** | ✅ **Thread-safe**
+## Load through the Utilities loader
 
----
-
-## 🚀 Installation
-
-### Option 1: Load from GitHub (Exploit / External Environments)
 ```lua
-local Event = loadstring(game:HttpGet("https://raw.githubusercontent.com/Null-Cherry/Utilities/refs/heads/main/Event/Main.lua"))()
+local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+local Event = util:Event()
 ```
 
-### Option 2: Use as a ModuleScript (Game Environments)
-1. Create a **ModuleScript** in `ReplicatedStorage` (or any accessible location).
-2. Paste the full library code into it.
-3. Require it in your scripts:
+The loader caches the module instance. The module also caches itself in the environment under `EventLib1`.
+
+## Create and use an event
+
 ```lua
-local Event = require(game.ReplicatedStorage.Event) -- Adjust path as needed
+local event = Event.new()
+-- Equivalent:
+-- local event = Event()
+
+local connection = event:Connect(function(message)
+    print(message)
+end)
+
+event:Fire("Hello")
+connection:Disconnect()
 ```
 
-> 💡 **Tip**: The library is **self-caching** — calling `Event()` multiple times returns the same instance.
+## Event API
 
----
+| Member | Description |
+| --- | --- |
+| `:Connect(callback)` | Adds a listener and returns a connection. |
+| `:Once(callback)` | Adds a listener that disconnects itself before invoking the callback. |
+| `:Wait()` | Yields until the event fires, then returns its arguments. |
+| `:Fire(...)` | Schedules each enabled, connected listener with `task.spawn`. |
+| `:DisconnectAll()` | Disconnects all listeners on the event. |
+| `:Cleanup()` | Removes disconnected connections from the event's internal list when cleanup is needed. |
+| `.Enabled` | Enables or disables firing on the event. |
 
-## 🚀 Usage
+## Connection API
 
-### Race Events (Roblox Events are supported)
+| Member | Description |
+| --- | --- |
+| `:Disconnect()` | Disconnects the listener. |
+| `:Fire(...)` | Schedules this listener if it and its parent event are enabled. |
+| `.Enabled` | Enables or disables this listener. |
+| `.Connected` | Read-only connection state. |
+| `.Callback` | The listener callback. |
+| `.Parent` | The event that owns the connection. |
+
+Callbacks are scheduled asynchronously with `task.spawn`; they do not run inline in the call to `:Fire()`. This does not guarantee thread safety or that callbacks cannot yield or error. `:Wait()` yields the calling thread until a fire occurs.
+
+## Event helpers
+
+### RaceEvents
+
+`Event:RaceEvents(event1, event2, ...)` waits for the first event to fire. It returns the winning event's 1-based position followed by the event's fired arguments. It also accepts a single array of events.
+
 ```lua
-Event:RaceEvents({ Event1, game.Changed, Event2, ... })
+local winner, value = Event:RaceEvents(eventA, eventB)
+print("Winner index:", winner, "Value:", value)
 ```
-RaceEvents returns "winner" event and what event did return
 
-### Clock (the fastest spam-event)
-```lua
-Event.Clock:Connect(function(delta, isDefer) end)
-```
-Clock is a mix of RenderStepped, Stepped, Hearbeat, task.wait a few of task.defer
+With no events, it returns nothing. With one event, it returns that event's `:Wait()` results directly.
 
-### Create a New Event
-```lua
-local myEvent = Event()        -- shorthand
--- or
-local myEvent = Event.new()    -- explicit
-```
+### RaceEventsWithTimeout
 
-### Connect a Callback (Persistent)
+`Event:RaceEventsWithTimeout(events, timeout)` adds a timeout event to the supplied events array and races them. It returns a boolean indicating whether a non-timeout event won, followed by the winning event's result values.
+
+**Note:** The implementation appends the timeout event to the input array, so pass a fresh array if you need to preserve your original list.
+
+### Clock
+
+`Event.Clock` is a continuously fired event driven by Roblox RunService timing signals and deferred scheduling. Its callback receives a delta-time value and an `isDefer` flag. Exact scheduling behavior depends on the current implementation and Roblox runtime.
+
 ```lua
-local connection = myEvent:Connect(function(player, score)
-    print(player.Name .. " scored " .. score .. " points!")
+Event.Clock:Connect(function(deltaTime, isDefer)
+    -- Runs on clock updates.
 end)
 ```
 
-### Run Once Only (Auto-Disconnect)
-```lua
-myEvent:Once(function(message)
-    print("This runs only once: " .. message)
-end)
-```
+## Runtime requirements
 
-### Wait for Next Fire (Blocking Yield)
-```lua
-local player, score = myEvent:Wait() -- Suspends until next Fire()
-print(player.Name .. " scored " .. score)
-```
-> ⚡ **Optimized**: Uses a pre-created `BindableEvent` for **instant** `Wait()` responses — no `task.wait()` or polling.
+This module uses Roblox APIs including `Instance.new("BindableEvent")`, `task.spawn`, `task.defer`, `task.delay`, `RunService`, and `tick`. It is intended for Roblox Luau, not generic Lua.
 
-### Fire the Event
-```lua
-myEvent:Fire(player, 100) -- Fires to ALL active connections
-```
-
-### Disconnect a Connection
-```lua
-connection:Disconnect() -- Safely removes connection and freezes object
-```
-> 🛑 Attempting to `Fire()` or `Disconnect()` a **disconnected** connection will **silently do nothing** (no error).
-
-### Disconnect All Connections
-```lua
-myEvent:DisconnectAll() -- Removes and disconnects all active connections
-```
-
----
-
-## 🔧 Features Summary
-
-| Feature | Description |
-|--------|-------------|
-| `Event` instance | - |
-| ✅ `:Connect(func) -> Connection` | Adds a callback that runs every time the event is fired. |
-| ✅ `:Once(func) -> Connection` | Adds a callback that runs **once**, then auto-disconnects. |
-| ✅ `:Wait() -> ...` | **Yields** until the next `Fire()`, then returns all arguments as individual values. |
-| ✅ `:Fire(...) -> void` | Fires the event to **all active connections** using `task.spawn` (non-blocking). |
-| ✅ `:DisconnectAll() -> void` | Removes and disconnects all connections at once. |
-| `Connection` instance | - |
-| ✅ `:Disconnect() -> void` | Safely removes a connection. Connection object is **frozen** after disconnect. |
-| ✅ `:Fire(...) -> void` | Fires connection **individually**, callback wont be called if `.Connected = false` or `.Enabled = false` |
-| ✅ `.Enabled` | Safe way to disable/enable Connection's callback |
-| ✅ `.Callback` | A function that being called on `:Fire(...)` |
-| ✅ `.Connected` | (Readonly) Shows if connection is still connected |
-| ✅ `.Parent` | (Readonly) Returns Event instance |
-| `Other` | - |
-| ✅ Thread-Safe | All callbacks run via `task.spawn` — **never blocks** the main thread. |
-| ✅ Immutable Connections | Disconnected connections are `table.freeze()`d to prevent reuse. |
-
----
-
-## 🛡️ Safety & Performance Highlights
-
-- **No Memory Leaks**: Disconnected connections are **immediately pruned** on `Fire()` — no stale references.
-- **No Main Thread Blocking**: All callbacks are **asynchronously spawned** using `task.spawn`.
-- **Frozen Objects**: Disconnected connections are frozen — **prevents accidental reuse**.
-- **Error-Free Misuse**: Attempting to fire or disconnect a disconnected connection **does nothing** — safe by design.
-- **Lightweight**: No external dependencies. Pure Lua + Roblox API.
-
----
-
-## 📌 Example: Player Score System
-
-```lua
-local Event = loadstring(game:HttpGet("https://raw.githubusercontent.com/Null-Cherry/Utilities/refs/heads/main/Event/Main.lua"))()
-local scoreEvent = Event()
-
--- Listen for all scores
-scoreEvent:Connect(function(player, points)
-    print(player.Name .. " gained " .. points .. " points!")
-end)
-
--- Run once on milestone
-scoreEvent:Once(function(player, points)
-    if points >= 100 then
-        print(player.Name .. " reached a milestone! 🎉")
-    end
-end)
-
--- Wait for first player to score 50+
-local player, points = scoreEvent:Wait()
-if points >= 50 then
-    print(player.Name .. " hit the 50-point threshold!")
-end
-
--- Fire an event
-scoreEvent:Fire(player, 75) -- Triggers both Connect and Once (if not already fired)
-```
+**Source:** [Main.lua](Main.lua)
