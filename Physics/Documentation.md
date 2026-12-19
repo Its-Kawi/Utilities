@@ -85,6 +85,31 @@ This module modifies live physics properties and depends on Roblox client execut
 
 ## Related module: Desync
 
-Desync is a separate loader module, not a member of the Physics return table. Load it using `util:Desync()`; see [Desync.lua](Desync.lua) for its source. Its public settings include `Enabled`, `Delay`, `RandomLagTime`, `Show`, `DontResetValues`, `ClearHistoryOnDeath`, `OverrideVelocity`, and `OverrideRotVelocity`.
+Desync is a separate loader module, not a member of the Physics return table. Load it using `util:Desync()`.
+
+```lua
+local Desync = util:Desync()
+
+Desync.Delay = 1
+Desync.RandomLagTime = 0
+Desync.Show = true
+Desync.Enabled = true
+
+-- Stop the effect:
+Desync.Enabled = false
+```
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Enables the desync history/replay loop. |
+| `Delay` | `1` | How old a recorded character state must be before it is applied. Values at or below zero clear the history. |
+| `RandomLagTime` | `0` | Maximum additional random wait factor used by the worker loop. |
+| `Show` | `false` | Shows a translucent marker at the historical recorded position. |
+| `DontResetValues` | `false` | Prevents the module from clearing the player-spoofer override values when disabled. |
+| `ClearHistoryOnDeath` | `true` | Clears recorded states when the character is unavailable. |
+| `OverrideVelocity` | `nil` | Optional Vector3 used instead of the recorded linear velocity. |
+| `OverrideRotVelocity` | `nil` | Optional Vector3 used instead of the recorded angular velocity. |
+
+The module records the local HumanoidRootPart state during RenderStepped and applies older records through the Physics player spoofer. It exposes `Physics`, `Spoofer`, and `PlayerSpoofer` references to the underlying objects. The effect is client/runtime-dependent and does not guarantee server replication. See [Desync.lua](Desync.lua) for the implementation.
 
 **Sources:** [Main.lua](Main.lua), [Desync.lua](Desync.lua)
