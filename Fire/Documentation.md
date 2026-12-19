@@ -71,7 +71,7 @@ local seat = workspace.Vehicle.Seat
 Fire.sit(seat)
 ```
 
-The helper returns without action when the seat is missing, the local character has no Humanoid, or the seat is already occupied. Otherwise, it temporarily moves the seat to the character, performs a touch interaction, and restores the seat's previous pivot.
+The helper returns without action when the seat is missing, the local character has no Humanoid, or the seat is already occupied. Otherwise, it temporarily moves the seat to the character's HumanoidRootPart, performs a touch interaction, and restores the seat's previous pivot. The character therefore needs a HumanoidRootPart for this operation.
 
 ## Other member
 
