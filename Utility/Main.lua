@@ -85,6 +85,22 @@ local recurviseDelete; function recurviseDelete(name)
 	pcall(DF, name)
 end
 
+local httpCacheFolder = coreFolder .. httpCacheRoute
+local httpCachePath = httpCacheFolder .. "/"
+
+local function prepareHttpCacheFolder()
+	if IF and IF(httpCacheFolder) then
+		pcall(recurviseDelete, httpCacheFolder)
+		pcall(DF, httpCacheFolder)
+	end
+
+	if mf then
+		pcall(mf, httpCacheFolder)
+	end
+end
+
+prepareHttpCacheFolder()
+
 local cacheDeleted = false
 local function deleteCache()
 	if cacheDeleted then return end
@@ -145,12 +161,15 @@ local info = debug.info
 local http = game:GetService("HttpService")
 
 local function functionCallWithTimeout(fn, timeout, ...)
+	timeout = timeout or 5
+	if timeout <= 0 then
+		return fn(...)
+	end
+	
 	local ret = { }
 	spawn(call, fn, ret, ...)
 
 	local t = tick()
-	timeout = timeout or 5
-
 	while not ret.d and tick() - t < timeout do
 		wait()
 	end
@@ -208,6 +227,7 @@ if wf and rf and mf and df and IF and DF and lf and If then
 			pcall(mf, coreFolder:sub(1, -2))
 			pcall(mf, utilsFolder:sub(1, -2))
 			pcall(mf, cacheFolder:sub(1, -2))
+			pcall(mf, httpCacheFolder)
 			pcall(wf, utilFile, utilityPrefix .. self)
 			pcall(wf, utilVerCheckFile, tostring(tick()))
 		end
@@ -217,6 +237,7 @@ if wf and rf and mf and df and IF and DF and lf and If then
 		pcall(mf, coreFolder:sub(1, -2))
 		pcall(mf, utilsFolder:sub(1, -2))
 		pcall(mf, cacheFolder:sub(1, -2))
+		pcall(mf, httpCacheFolder)
 	end
 end
 
@@ -379,38 +400,83 @@ end)
 local returnCache = { }
 local moduleResultCache = { }
 local httpGetCache = { }
-local ss
 local cacheExpiry = 60 * 60 * 4
 local floor = math.floor
 local buzyCacheKeys = { }
+local getFileMtime = env.getfilemtime or env.get_file_mtime
 
-local function fetchHttpCache(restore)
-	if IF(coreFolder .. httpCacheRoute) then
-		local newEntries = httpGetCache
-		httpGetCache = ss.deserialize(rf(coreFolder .. httpCacheRoute))
+local function httpCacheCode(ok, code)
+	if not ok then return nil end
 
-		if restore then
-			for i, v in newEntries do
-				httpGetCache[i] = v
-			end
-		end
+	local n = tonumber(code)
+	if not n or n < 100 or n > 999 then
+		n = 200
+	end
 
-		for i, v in httpGetCache do
-			if tick() - v[1] > cacheExpiry then
-				httpGetCache[i] = nil
-			end
-		end
+	n = floor(n)
+	if n < 200 or n >= 400 then return nil end
 
-		wf(coreFolder .. httpCacheRoute, ss.serialize(httpGetCache))
-		return httpGetCache
+	return n
+end
+
+local function httpCacheFile(cacheKey)
+	return httpCachePath .. hash(cacheKey) .. ".cache"
+end
+
+local function removeHttpCache(cacheKey)
+	if DF then
+		pcall(DF, httpCacheFile(cacheKey))
 	end
 end
 
-local function updateHttpCache(restore)
-	local s, cache = pcall(fetchHttpCache, restore)
-	if (s or not cache) and wf and ss then
-		wf(coreFolder .. httpCacheRoute, ss.serialize({ }))
+local function fileIsExpired(path)
+	if not getFileMtime then return false end
+
+	local ok, mtime = pcall(getFileMtime, path)
+	local n = ok and tonumber(mtime) or nil
+	if not n or n <= 0 then return false end
+
+	if n > 1e12 then
+		n = n / 1000
 	end
+
+	local now = tick()
+	if n > now + 86400 or n < now - 315360000 then
+		return false
+	end
+
+	return now - n > cacheExpiry
+end
+
+local function readHttpCache(cacheKey)
+	local path = httpCacheFile(cacheKey)
+	if not IF or not rf or not IF(path) then return nil end
+
+	if fileIsExpired(path) then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	local ok, data = pcall(rf, path)
+	if not ok or typeof(data) ~= "string" or #data < 3 then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	local status = tonumber(data:sub(1, 3))
+	if not status or status < 200 or status >= 400 then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	local entry = { floor(tick()), data:sub(4), status }
+	httpGetCache[cacheKey] = entry
+	return entry
+end
+
+local function deleteHttpCache(cacheKey)
+	httpGetCache[cacheKey] = nil
+	removeHttpCache(cacheKey)
 end
 
 local inf = 1 / 0
@@ -491,12 +557,14 @@ local util = setmetatable({
 		end
 
 		if _cacheKey then
-			httpGetCache[_cacheKey] = { floor(tick()), a, c }
-			buzyCacheKeys[_cacheKey] = nil
-
-			if ss and wf and b then
-				wf(coreFolder .. httpCacheRoute, ss.serialize(httpGetCache))
+			local status = httpCacheCode(b, c)
+			if status then
+				local body = typeof(a) == "string" and a or tostring(a or "")
+				a, c = body, status
+				httpGetCache[_cacheKey] = { floor(tick()), body, status }
+				writeHttpCache(_cacheKey, body, status)
 			end
+			buzyCacheKeys[_cacheKey] = nil
 		end
 
 		return a, b, c
@@ -519,10 +587,18 @@ local util = setmetatable({
 		headers = clone(headers or { })
 		
 		local cacheKey = url .. http:JSONEncode(headers)
-		updateHttpCache()
-
 		local cached = httpGetCache[cacheKey]
-		if cached and tick() - cached[1] < cacheExpiry then
+
+		if cached and tick() - cached[1] >= cacheExpiry then
+			deleteHttpCache(cacheKey)
+			cached = nil
+		end
+
+		if not cached then
+			cached = readHttpCache(cacheKey)
+		end
+
+		if cached then
 			if not buzyCacheKeys[cacheKey] then
 				spawn(self.HttpGetAsync, self, url, headers, retry, cacheKey)
 			end
@@ -565,11 +641,6 @@ local util = setmetatable({
 	__newindex = error,
 	__metatable = getmetatable(game)
 }))
-
-spawn(function()
-	ss = util:SimpleSerializer()
-	updateHttpCache(true)
-end)
 
 global[globalKey] = util
 
