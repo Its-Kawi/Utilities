@@ -26,6 +26,20 @@ bridge.Event:Connect(function(message, extra)
     print("From Actor:", message, extra)
 end)
 
+-- Bootstrap the matching bridge inside the Actor context.
+run_on_actor(actor, [[
+    local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = "https://raw.githubusercontent.com/Its-Kawi/Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
+    local ActorBridge = util:ActorBridge()
+    local actorBridge = ActorBridge.new(...)
+
+    actorBridge.Event:Connect(function(message, data)
+        print("From client:", message, data)
+    end)
+
+    actorBridge:AwaitConnection()
+    actorBridge:Fire("Ready")
+]], bridge.ID)
+
 bridge:AwaitConnection()
 bridge:Fire("Start", { Count = 5 })
 ```
@@ -34,20 +48,9 @@ bridge:Fire("Start", { Count = 5 })
 
 ## Create the matching Actor-side bridge
 
-Inside the Actor context, create the bridge with the same ID that identifies the client bridge. The Actor-side constructor accepts a string or number.
+The client bridge exposes its generated ID as `.ID`. Pass that value into code running in the Actor, then call `ActorBridge.new(id)` there. The Actor-side constructor accepts a string or number.
 
-```lua
-local actorBridge = ActorBridge.new(bridgeId)
-
-actorBridge.Event:Connect(function(message, data)
-    print("From client:", message, data)
-end)
-
-actorBridge:AwaitConnection()
-actorBridge:Fire("Ready")
-```
-
-The ID must match on both sides. A mismatch creates a different bridge and the two ends will not exchange messages.
+The full paired example above uses `run_on_actor(actor, source, bridge.ID)`. `run_on_actor` is an executor/environment facility, not a standard Roblox API. The ID must match on both sides; a mismatch creates a different bridge and the two ends will not exchange messages.
 
 ## Send and receive events
 
