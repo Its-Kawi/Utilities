@@ -1,6 +1,6 @@
 # Other
 
-**Other** is a collection of general-purpose Roblox Luau helpers, including string formatting, rich-text utilities, color effects, and memoization.
+**Other** is a collection of general-purpose Roblox Luau helpers, including string formatting, rich-text utilities, color effects, and character iteration.
 
 ## Load
 
@@ -12,16 +12,15 @@ local Other = util:Other()
 
 ## Public helpers
 
-The source includes methods such as:
+- `Smart(str)` — formats text by inserting spaces at likely word boundaries and normalizing spacing.
+- `GetCharacters(str)` — returns the UTF-8 characters in a string as an array.
+- `RotateColor(color, pattern?)` — reorders the RGB channels using the supplied channel pattern; defaults to `{ "G", "B", "R" }`.
+- `RichPaint(text, color3)` — escapes rich-text-sensitive characters and wraps the text in a rich-text color tag.
+- `RichGradient(text, c1, c2, offset?)` — creates per-character rich-text color tags interpolated between two colors.
+- `RGBGradient(str, offset, speed?, saturation?, value?, mirror?)` — generates a rich-text gradient using HSV colors.
+- `RichEscape(text)` — escapes characters that have special meaning in Roblox rich text.
+- `Memoize(fn, skipFirst?)` — currently returns the supplied function unchanged; the memoization implementation is disabled in this source version.
 
-- `Smart(str)` — normalizes spacing in text.
-- `RotateColor(color, pattern)` — transforms/rotates a color using a pattern.
-- `RichPaint(text, color3)` — wraps escaped text in a rich-text color tag.
-- `RichGradient(text, c1, c2, offset)` — creates rich-text gradient output.
-- `RGBGradient(str, offset, speed, saturation, value, mirror)` — generates an animated-style RGB gradient string.
-- `RichEscape(text)` — escapes characters that have special meaning in rich text.
-- `Memoize(...) ` — exposes the module's memoization helper.
-
-Refer to the implementation for accepted color/pattern formats and optional arguments.
+Color arguments use Roblox `Color3` values. Refer to [Main.lua](Main.lua) for exact argument behavior and implementation details.
 
 **Source:** [Main.lua](Main.lua)
