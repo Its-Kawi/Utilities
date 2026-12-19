@@ -65,9 +65,9 @@ All methods below are called with the colon syntax (`:`).
 | `Utility:Download(name)` | Returns the compiled loader function for a module. Call the returned function to execute the module. |
 | `Utility:DeleteCache()` | Deletes the loader's on-disk cache and the cached Fire Library file. It does not reset modules already running in the current environment. |
 | `Utility:HttpGet(url, headers?, retry?)` | Performs a GET request and returns `body, success, statusCode`. Successful responses are cached for up to four hours. |
-| `Utility:HttpGetAsync(url, headers?, retry?)` | Performs a GET request through the timeout-aware request wrapper. |
+| `Utility:HttpGetAsync(url, headers?, retry?)` | Performs a GET request through the timeout-aware worker. |
 | `Utility:HttpPost(url, body, headers?, retry?)` | Performs a POST request and returns `body, success, statusCode`. |
-| `Utility:HttpPostAsync(url, body, headers?, retry?)` | Asynchronous-wrapper variant of the POST request method. |
+| `Utility:HttpPostAsync(url, body, headers?, retry?)` | Performs a POST request through the timeout-aware worker. |
 | `Utility:CallWithTimeout(fn, timeout, ...)` | Runs a function in a spawned task and waits up to the specified timeout. |
 | `Utility.Modules` | Frozen list of registered module names. |
 | `Utility.Utils` | Alias for `Utility.Modules`. |
@@ -111,7 +111,7 @@ local response, posted, postStatus = Utility:HttpPost(
 )
 ```
 
-The optional headers table can include `Timeout`; the loader reads that value as the request timeout. The GET cache uses the URL and request headers as its key and expires entries after four hours. POST requests are not cached.
+The optional headers table can include `Timeout`; the loader reads that value as the request timeout. The GET cache uses the URL and request headers as its key and expires entries after four hours. POST requests are not cached. The optional retry argument controls whether and how failed requests are retried.
 
 ## Caching and initialization
 
