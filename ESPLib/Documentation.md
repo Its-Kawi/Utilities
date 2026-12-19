@@ -1,6 +1,6 @@
 # ESPLib
 
-**ESPLib** is a Roblox Luau library for creating and managing ESP-style visual overlays. The module builds on Roblox GUI and drawing-related objects to display information about in-world objects.
+**ESPLib** is a Roblox Luau library for creating and managing ESP-style visual overlays. The module builds its overlays from Roblox GUI instances and highlights; the current source uses its GUI fallback rather than Roblox's Drawing API.
 
 ## Load
 
