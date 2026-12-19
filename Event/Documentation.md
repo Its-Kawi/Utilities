@@ -45,7 +45,7 @@ connection:Disconnect()
 | `:Disconnect()` | Disconnects the listener. |
 | `:Fire(...)` | Schedules this listener if it and its parent event are enabled. |
 | `.Enabled` | Enables or disables this listener. |
-| `.Connected` | Read-only connection state. |
+| `.Connected` | Current connection state; treat this as library-managed state. |
 | `.Callback` | The listener callback. |
 | `.Parent` | The event that owns the connection. |
 
@@ -68,7 +68,7 @@ With no events, it returns nothing. With one event, it returns that event's `:Wa
 
 `Event:RaceEventsWithTimeout(events, timeout)` adds a timeout event to the supplied events array and races them. It returns a boolean indicating whether a non-timeout event won, followed by a packed table containing the winning event's arguments (with an `n` field recording the argument count).
 
-**Note:** The implementation appends the timeout event to the input array, so pass a fresh array if you need to preserve your original list.
+**Note:** The implementation copies the supplied events into an internal array before adding the timeout event, so your original list is not modified.
 
 ### Clock
 
