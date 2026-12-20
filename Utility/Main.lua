@@ -401,9 +401,9 @@ local returnCache = { }
 local moduleResultCache = { }
 local httpGetCache = { }
 local cacheExpiry = 60 * 60 * 4
+
 local floor = math.floor
 local buzyCacheKeys = { }
-local getFileMtime = env.getfilemtime or env.get_file_mtime
 
 local function httpCacheCode(ok, code)
 	if not ok then return nil end
@@ -429,47 +429,54 @@ local function removeHttpCache(cacheKey)
 	end
 end
 
-local function fileIsExpired(path)
-	if not getFileMtime then return false end
+local function writeHttpCache(cacheKey, body, status)
+	if not wf or not mf then return end
 
-	local ok, mtime = pcall(getFileMtime, path)
-	local n = ok and tonumber(mtime) or nil
-	if not n or n <= 0 then return false end
+	local path = httpCacheFile(cacheKey)
+	local data = tostring(floor(tick())) .. "|" .. tostring(status) .. "\n" .. body
 
-	if n > 1e12 then
-		n = n / 1000
-	end
-
-	local now = tick()
-	if n > now + 86400 or n < now - 315360000 then
-		return false
-	end
-
-	return now - n > cacheExpiry
+	pcall(mf, httpCacheFolder)
+	pcall(wf, path, data)
 end
 
 local function readHttpCache(cacheKey)
 	local path = httpCacheFile(cacheKey)
 	if not IF or not rf or not IF(path) then return nil end
 
-	if fileIsExpired(path) then
-		removeHttpCache(cacheKey)
-		return nil
-	end
-
 	local ok, data = pcall(rf, path)
-	if not ok or typeof(data) ~= "string" or #data < 3 then
+	if not ok or typeof(data) ~= "string" then
 		removeHttpCache(cacheKey)
 		return nil
 	end
 
-	local status = tonumber(data:sub(1, 3))
-	if not status or status < 200 or status >= 400 then
+	local separator = data:find("\n", 1, true)
+	if not separator then
 		removeHttpCache(cacheKey)
 		return nil
 	end
 
-	local entry = { floor(tick()), data:sub(4), status }
+	local timestamp, status = data:sub(1, separator - 1):match("^(%d+)|(%d%d%d)$")
+	timestamp = tonumber(timestamp)
+	status = tonumber(status)
+
+	if not timestamp or not status or status < 200 or status >= 400 then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	if timestamp <= 0 or timestamp > tick() + 86400 then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	if tick() - timestamp >= cacheExpiry then
+		removeHttpCache(cacheKey)
+		return nil
+	end
+
+	local body = data:sub(separator + 1)
+	local entry = { timestamp, body, status }
+
 	httpGetCache[cacheKey] = entry
 	return entry
 end
