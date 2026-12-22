@@ -32,7 +32,10 @@ local utilGlobalKeys = {
 }
 
 local DEBUG = {
-	ShowTimeoutWarnings = true
+	ShowTimeoutWarnings = true,
+	
+	HTTP_GetTimeout = 12.5,
+	HTTP_PostTimeout = 12.5
 }
 
 local ext = ".lua"
@@ -538,6 +541,39 @@ local clone = function(t)
 	return newT
 end
 
+local function getSummary(table: { any })
+	local function getStringSummary(str: string)
+		local sum = #str
+		for i = 1, sum do
+			sum += str:byte(i)
+		end
+		
+		return sum
+	end
+	
+	local summary = 0
+	for i, v in table do
+		local iSum = 0
+		local vSum = 0
+		
+		if tonumber(i) then
+			iSum += tonumber(i) * 1024
+		else
+			iSum += getStringSummary(tostring(i)) * 1024
+		end
+		
+		if tonumber(v) then
+			vSum += tonumber(v) * 65536
+		else
+			vSum += getStringSummary(tostring(v)) * 65536
+		end
+		
+		summary += iSum + vSum + 1
+	end
+	
+	return ("%x"):format(summary)
+end
+
 local util = setmetatable({
 	Download = function(self, name) if not self.Modules then error("Call via ':' next time!", 0) end return bruteforceLoadModule(name) end,
 	DeleteCache = deleteCache,
@@ -557,7 +593,7 @@ local util = setmetatable({
 		
 		headers = clone(headers or { })
 
-		local t = getTimeout(headers, 3.5)
+		local t = getTimeout(headers, DEBUG.HTTP_GetTimeout)
 		local a, b, c = self:CallWithTimeout(httpGet, t, url, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
@@ -579,7 +615,7 @@ local util = setmetatable({
 	HttpPostAsync = function(self, url, body, headers, retry)
 		headers = clone(headers or { })
 		
-		local t = getTimeout(headers, 5)
+		local t = getTimeout(headers, DEBUG.HTTP_PostTimeout)
 		local a, b, c = self:CallWithTimeout(httpPost, t, url, body, headers, retry, t)
 		if b == nil then
 			a, b, c = "", false, 400
@@ -593,7 +629,7 @@ local util = setmetatable({
 	HttpGet = function(self, url, headers, retry)
 		headers = clone(headers or { })
 		
-		local cacheKey = url .. http:JSONEncode(headers)
+		local cacheKey = url .. getSummary(headers)
 		local cached = httpGetCache[cacheKey]
 
 		if cached and tick() - cached[1] >= cacheExpiry then
