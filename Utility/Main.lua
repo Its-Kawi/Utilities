@@ -17,6 +17,27 @@ local utils = {
 	UI = "Url"
 }
 
+local DEBUG = {
+	ShowTimeoutWarnings = true,
+
+	HTTP_GetTimeout = 12.5,
+	HTTP_PostTimeout = 12.5,
+	
+	LogsEnabled = false
+}
+
+local function debugPrint(...)
+	if DEBUG.LogsEnabled then
+		print("[QUtil]", ...)
+	end
+end
+
+local function debugWarn(...)
+	if DEBUG.LogsEnabled then
+		warn("[QUtil]", ...)
+	end
+end
+
 local utilGlobalKeys = {
 	Data = "DataLibrary",
 	ESPLib = "FESPLib",
@@ -29,13 +50,6 @@ local utilGlobalKeys = {
 
 	Desync = "DesyncLib",
 	UI = "FireLibrary"
-}
-
-local DEBUG = {
-	ShowTimeoutWarnings = true,
-	
-	HTTP_GetTimeout = 12.5,
-	HTTP_PostTimeout = 12.5
 }
 
 local ext = ".lua"
@@ -115,7 +129,7 @@ end
 
 local canUseTimeout = true
 local function httpGet(url, headers, retry, t)
-	print("[GET]", url)
+	debugPrint("[HTTP GET]", url)
 	
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
@@ -196,7 +210,7 @@ local function functionCallWithTimeout(fn, timeout, ...)
 			e = "<none>"
 		end
 
-		warn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
+		debugWarn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
 	end
 end
 
@@ -364,7 +378,7 @@ local function bruteforceLoadModule(name)
 			return func
 		end
 
-		warn("Downloading", name, "failed:", func)
+		debugWarn("Downloading", name, "failed:", func)
 		wait()
 
 		if func:find("not found") then
@@ -504,7 +518,7 @@ local function getTimeout(headers, otherwise)
 end
 
 local function httpPost(url, body, headers, retry, t)
-	warn("[POST]", url)
+	debugWarn("[HTTP POST]", url)
 	
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
@@ -700,7 +714,10 @@ global.qHttpGet = function(url, headers)
 		headers = { NoCache = true }
 	end
 	
-	return util[headers.NoCache and "HttpGetAsync" or "HttpGet"](util, url, headers, true)
+	local noCache = not not headers.NoCache
+	headers.NoCache = nil
+	
+	return util[noCache and "HttpGetAsync" or "HttpGet"](util, url, headers, true)
 end
 
 return util
