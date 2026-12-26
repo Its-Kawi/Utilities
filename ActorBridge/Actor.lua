@@ -62,6 +62,10 @@ local function rquickSafeCall(fn, ...)
 end
 
 local function ensureFolder(path)
+	if not isfolder then
+		return pcall(makefolder, path)
+	end
+	
 	while not isfolder(path) do
 		pcall(makefolder, path)
 
