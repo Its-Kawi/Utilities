@@ -696,9 +696,11 @@ wait()
 global.qHttpGet = function(url, headers)
 	if typeof(headers) == "table" then
 		headers.Timeout = nil
+	else
+		headers = { NoCache = true }
 	end
 	
-	return util:HttpGet(url, headers, true)
+	return util[headers.NoCache and "HttpGetAsync" or "HttpGet"](util, url, headers, true)
 end
 
 return util
