@@ -115,6 +115,8 @@ end
 
 local canUseTimeout = true
 local function httpGet(url, headers, retry, t)
+	print("[GET]", url)
+	
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
 
@@ -502,6 +504,8 @@ local function getTimeout(headers, otherwise)
 end
 
 local function httpPost(url, body, headers, retry, t)
+	warn("[POST]", url)
+	
 	local tries = 0
 	local allowed = tonumber(retry) or retry == true and 1 / 0 or 1
 
@@ -688,4 +692,13 @@ local util = setmetatable({
 global[globalKey] = util
 
 wait()
+
+global.qHttpGet = function(url, headers)
+	if typeof(headers) == "table" then
+		headers.Timeout = nil
+	end
+	
+	return util:HttpGet(url, headers, true)
+end
+
 return util
