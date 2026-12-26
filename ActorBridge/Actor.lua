@@ -65,7 +65,7 @@ local function ensureFolder(path)
 	if not isfolder then
 		return pcall(makefolder, path)
 	end
-	
+
 	while not isfolder(path) do
 		pcall(makefolder, path)
 
@@ -218,8 +218,8 @@ local function flushOutgoing()
 			batchSequence += 1
 			safeCall(writefile, f2 .. "/" .. ("%020d_%08d_%s.msg"):format(floor(tick() * 1000), batchSequence, generateKey()), ("%08d"):format(#serialized) .. serialized)
 		else
-				warn("ActorBridge [ACTOR]: outgoing batch exceeds the 8-byte frame length limit")
-			end
+			warn("ActorBridge [ACTOR]: outgoing batch exceeds the 8-byte frame length limit")
+		end
 
 		if outgoingCount > 0 then
 			wait(POST_Speed)
@@ -281,7 +281,7 @@ local incompleteSince = { }
 spawn(function()
 	while true do
 		local messageFiles = { }
-		
+
 		ensureFolder(f)
 		for i, v in listfiles(f) do
 			v = (v:gsub("\\", "/"))
@@ -312,7 +312,7 @@ spawn(function()
 				end
 			end
 		end
-		
+
 		wait(#messageFiles > 0 and BUSY_POLL_SPEED or IDLE_POLL_SPEED)
 	end
 end)
@@ -349,7 +349,7 @@ local bridgeBase = {
 			if isNilMarker(err) then
 				err = nil
 			end
-			
+
 			error(err, 0)
 		end
 
@@ -363,7 +363,7 @@ local bridgeBase = {
 
 	AwaitSyncedTable = function(self)
 		self:AwaitConnection()
-		
+
 		while not self.SyncedTable do wait() end
 		return self.SyncedTable
 	end
