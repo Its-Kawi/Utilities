@@ -65,8 +65,16 @@ local typeof = typeof
 lib.new = function(a)
 	local t = typeof(a)
 	if t == "string" or t == "number" then
+		while context2 or not context2.new do
+			wait()
+		end
+		
 		return context2.new(a)
 	else
+		while not context1 or not context1.new do
+			wait()
+		end
+		
 		return context1.new(a)
 	end
 end
