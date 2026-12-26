@@ -26,15 +26,16 @@ local DEBUG = {
 	LogsEnabled = false
 }
 
+local prefix = "[QUtil]"
 local function debugPrint(...)
 	if DEBUG.LogsEnabled then
-		print("[QUtil]", ...)
+		print(prefix, ...)
 	end
 end
 
 local function debugWarn(...)
 	if DEBUG.LogsEnabled then
-		warn("[QUtil]", ...)
+		warn(prefix, ...)
 	end
 end
 
@@ -210,7 +211,7 @@ local function functionCallWithTimeout(fn, timeout, ...)
 			e = "<none>"
 		end
 
-		debugWarn("Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
+		warn(prefix, "Function", "'" .. (n:gsub("\n\r\f\t \0", "") == "" and "<anonymous>" or n) .. "'", "has timed out after", timeout, "seconds!\nArguments:", e, "\nTimed out after:", tick() - t, "seconds")
 	end
 end
 
