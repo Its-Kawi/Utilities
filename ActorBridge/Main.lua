@@ -49,42 +49,128 @@ local GITHUB = "https://raw.githubusercontent.com/Its-Kawi/"
 local util = (getfenv().getgenv or function() return _G end)().QKUtil or (function() local url = GITHUB .. "Utilities/refs/heads/main/Utility/Main.lua" local rf, IF = getfenv().readfile or getfenv().read_file, getfenv().isfile or getfenv().is_file return loadstring(rf and IF and IF("QUtil/Utility.lua") and rf("QUtil/Utility.lua") or getfenv().request and getfenv().request({ Url = url, Method = "GET" }).Body or game:HttpGet(url))() end)()
 
 local repo = GITHUB .. "Utilities/refs/heads/main/ActorBridge/"
-local context1, context2
 
-spawn(function()
-	context1 = global._ACTORBRIDGE_client or loadstring((util:HttpGet(repo .. "Client.lua", { Timeout = 0 }, true)))()
-end)
+local clientContext, actorContext
+local loadingClient, loadingActor = false, false
 
-spawn(function()
-	context2 = global._ACTORBRIDGE_actor or loadstring((util:HttpGet(repo .. "Actor.lua", { Timeout = 0 }, true)))()
-end)
+local function loadClient()
+	if clientContext and clientContext.new then
+		return clientContext
+	end
 
-while not context1 or not context2 do wait() end
+	if global._ACTORBRIDGE_client and global._ACTORBRIDGE_client.new then
+		clientContext = global._ACTORBRIDGE_client
+		return clientContext
+	end
+
+	if loadingClient then
+		while not clientContext do wait() end
+		return clientContext
+	end
+
+	loadingClient = true
+	local ok, result = pcall(function()
+		local source = util:HttpGet(repo .. "Client.lua", { Timeout = 0 }, true)
+		local chunk, compileError = loadstring(source)
+		
+		if not chunk then
+			error("ActorBridge Client.lua failed to compile: " .. tostring(compileError), 0)
+		end
+		
+		return chunk()
+	end)
+	
+	loadingClient = false
+
+	if not ok then
+		error(result, 0)
+	end
+
+	clientContext = result
+	return clientContext
+end
+
+local function loadActor()
+	if actorContext and actorContext.new then
+		return actorContext
+	end
+
+	if global._ACTORBRIDGE_actor and global._ACTORBRIDGE_actor.new then
+		actorContext = global._ACTORBRIDGE_actor
+		return actorContext
+	end
+
+	if loadingActor then
+		while not actorContext do wait() end
+		return actorContext
+	end
+
+	loadingActor = true
+
+	local previousGlobal = global.is_parallel
+	local previousEnv = env.is_parallel
+	local forceParallel = function()
+		return true
+	end
+	
+	global.is_parallel = forceParallel
+	env.is_parallel = forceParallel
+
+	local ok, result = pcall(function()
+		local source = util:HttpGet(repo .. "Actor.lua", { Timeout = 0 }, true)
+		local chunk, compileError = loadstring(source)
+		if not chunk then
+			error("ActorBridge Actor.lua failed to compile: " .. tostring(compileError), 0)
+		end
+		return chunk()
+	end)
+
+	global.is_parallel = previousGlobal
+	env.is_parallel = previousEnv
+	loadingActor = false
+
+	if not ok then
+		error(result, 0)
+	end
+
+	actorContext = result
+	return actorContext
+end
 
 local typeof = typeof
 lib.new = function(a)
 	local t = typeof(a)
+
 	if t == "string" or t == "number" then
-		while context2 or not context2.new do
+		local context = loadActor()
+		while not context or not context.new do
 			wait()
 		end
-		
-		return context2.new(a)
+
+		return context.new(a)
 	else
-		while not context1 or not context1.new do
+		local context = loadClient()
+		while not context or not context.new do
 			wait()
 		end
-		
-		return context1.new(a)
+
+		return context.new(a)
 	end
 end
 
-lib.newSyncedTable = context1.newSyncedTable
+lib.newSyncedTable = function(...)
+	local context = loadClient()
+	while not context or not context.newSyncedTable do
+		wait()
+	end
+
+	return context.newSyncedTable(...)
+end
 
 spawn(function()
 	local makefolder, writefile = env.makefolder, env.writefile
 	if not makefolder or not writefile then return end
-	
+
 	makefolder("ActorBridge")
 	makefolder("ActorBridge/Client")
 	makefolder("ActorBridge/Actor")
